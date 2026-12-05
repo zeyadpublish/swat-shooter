@@ -2,10 +2,23 @@ import { asset } from './assets.js';
 // Procedural urban/industrial arena with PBR (Poly Haven CC0) materials and box colliders.
 import * as THREE from 'three';
 import { Box, NavGrid } from './physics.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { enterable } from './buildings.js';
 import { buildDesert, buildBase } from './maps.js';
+import { normCar } from './cars.js';
 
 export const ARENA = 46;
+// dequantize (meshopt / KHR_mesh_quantization) attributes so baked geometries share Float32 layouts and can be merged
+function f32(a) { if (a.array instanceof Float32Array && !a.normalized && !a.isInterleavedBufferAttribute) return a; const n = a.count, s = a.itemSize, out = new Float32Array(n * s), get = ['getX', 'getY', 'getZ', 'getW'];
+  for (let i = 0; i < n; i++) for (let k = 0; k < s; k++) out[i * s + k] = a[get[k]](i); return new THREE.Float32BufferAttribute(out, s); }
+function f32geo(g0) { const g = g0.clone(); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } return g; } // v1.8 fix: dequantise BEFORE applyMatrix4 (int16 / int8 normalised meshopt attributes clamp to [-1, 1] when transformed in place)
+// v1.8 breakable classes by kit file
+export function brkClass(f) {
+  if (/street_lamp/.test(f)) return 'pole'; if (/fire_hydrant|metal_trash_can|old_tyre|trashbag/.test(f)) return 'small';
+  if (/concrete_road_barrier/.test(f)) return 'heavy'; if (/sack_trench/.test(f)) return 'sand';
+  if (/_burnt$/.test(f)) return 'wreck'; if (/^sedan|covered_car|police|suv_/.test(f)) return 'car'; return null;
+}
+export const BRK_HP = { pole: 160, small: 40, heavy: 9999, sand: 260, wreck: 9999, car: 380, crate: 45, barrel: 40, container: 9999, stall: 80, palm: 220, tank: 320 };
 
 function scaleBoxUV(geo, w, h, d, tile) {
   const uv = geo.attributes.uv;
@@ -54,7 +67,7 @@ export class World {
     const L = 6.06, W = 2.44, H = 2.59;
     const w = rot90 ? W : L, d = rot90 ? L : W;
     const mat = this.pbr('corrugated_iron', { color, roughness: 1, normal: 1.4 });
-    this.addBox(x, z, w, H, d, mat, { y, tile: 2.2, kind: 'metal' });
+    const shell = this.addBox(x, z, w, H, d, mat, { y, tile: 2.2, kind: 'metal' }); this.addBrk({ cls: 'container', meshes: [shell], box: this.boxes[this.boxes.length - 1], x, y, z, rot: 0, hw: w / 2, hd: d / 2, h: H, kind: 'metal' });
     // dark steel corner posts and rails
     const steel = this.pbr('rusty_metal_02', { color: 0x4a4a4a });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.addBox(x + sx * (w / 2 - 0.08), z + sz * (d / 2 - 0.08), 0.18, H + 0.02, 0.18, steel, { y: y - 0.01, collide: false, tile: 1 });
@@ -65,14 +78,17 @@ export class World {
   }
   crate(x, z, s = 1.2, y = 0, rot = 0) {
     const m = this.addBox(x, z, s, s, s, this.pbr('plywood', { color: 0xd8c8a8 }), { y, tile: 1.2, kind: 'wood' });
-    m.rotation.y = rot; return m;
+    m.rotation.y = rot; this.addBrk({ cls: 'crate', meshes: [m], box: this.boxes[this.boxes.length - 1], x, y, z, rot, hw: s / 2, hd: s / 2, h: s, kind: 'wood' }); return m;
   }
   barrel(x, z, color, y0 = 0) {
     const geo = new THREE.CylinderGeometry(0.29, 0.29, 0.88, 24);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.82 / 1.4, uv.getY(i) * 0.88 / 1.4);
     const m = new THREE.Mesh(geo, this.pbr('rusty_metal_02', { color })); m.position.set(x, y0 + 0.44, z);
     m.castShadow = m.receiveShadow = true; this.group.add(m); this.meshes.push(m);
-    this.boxes.push(new Box(new THREE.Vector3(x - 0.29, y0, z - 0.29), new THREE.Vector3(x + 0.29, y0 + 0.88, z + 0.29), 'metal'));
+    const box = new Box(new THREE.Vector3(x - 0.29, y0, z - 0.29), new THREE.Vector3(x + 0.29, y0 + 0.88, z + 0.29), 'metal'); this.boxes.push(box);
+    // v1.8: red barrels are explosive
+    this.addBrk({ cls: 'barrel', explosive: color === 0x9e3b2c, meshes: [m], box, x, y: y0, z, rot: 0, hw: 0.29, hd: 0.29, h: 0.88, kind: 'metal' });
+    if (color === 0x9e3b2c) { m.material = m.material.clone(); m.material.emissive = new THREE.Color(0x200400); }
   }
   jersey(x, z, rot90, y0 = 0.15) {
     const s = new THREE.Shape();
@@ -84,15 +100,18 @@ export class World {
     m.position.set(x, y0, z); if (!rot90) m.rotation.y = Math.PI / 2;
     m.castShadow = m.receiveShadow = true; this.group.add(m); this.meshes.push(m);
     const w = rot90 ? 0.6 : 3, d = rot90 ? 3 : 0.6;
-    this.boxes.push(new Box(new THREE.Vector3(x - w / 2, y0, z - d / 2), new THREE.Vector3(x + w / 2, y0 + 0.81, z + d / 2), 'concrete'));
+    const box = new Box(new THREE.Vector3(x - w / 2, y0, z - d / 2), new THREE.Vector3(x + w / 2, y0 + 0.81, z + d / 2), 'concrete'); this.boxes.push(box);
+    this.addBrk({ cls: 'heavy', meshes: [m], box, x, y: y0, z, rot: rot90 ? 0 : Math.PI / 2, hw: 0.3, hd: 1.5, h: 0.81, kind: 'concrete' });
   }
+  // v1.8 destruction: every non-building prop is registered here (see destruct.js for how each class breaks)
+  addBrk(r) { r.hp = BRK_HP[r.cls] ?? 100; r.hp0 = r.hp; r.state = 0; (this.breakables = this.breakables || []).push(r); if (r.box) r.box.brk = r; for (const m of r.meshes || []) { if (this.lowShadow && r.cls !== 'container' && r.cls !== 'tank') m.castShadow = false; m.updateMatrix(); r.m0 = r.m0 || []; r.m0.push(m.matrix.clone()); m.matrixAutoUpdate = false; } return r; }
   // ---------------------------------------------------------------- city assets
   async loadCity(gltfLoader) {
     const files = ['modular_urban_apartments_facade', 'modular_factory_facade', 'street_lamp_01', 'street_lamp_02', 'fire_hydrant', 'metal_trash_can', 'concrete_road_barrier', 'concrete_road_barrier_02', 'covered_car', 'rollershutter_door', 'exterior_aircon_unit', 'trashbag', 'old_tyre', 'sedan'];
     const res = await Promise.all(files.map(f => gltfLoader.loadAsync(asset('assets/city/' + f + '.glb'))));
     this.kits = {}; files.forEach((f, i) => { const sc = res[i].scene; sc.updateMatrixWorld(true); this.kits[f] = sc; });
     // v1.4 CC0 props (Quaternius via Poly Pizza): sandbag trenches, burnt-out car, armoured vehicles
-    const props = ['sack_trench', 'sack_trench_small', 'broken_car', 'pickup_armored', 'truck_armored'];
+    const props = ['sack_trench', 'sack_trench_small'];
     const pr = await Promise.all(props.map(f => gltfLoader.loadAsync(asset('assets/props/' + f + '.glb'))));
     props.forEach((f, i) => { const sc = pr[i].scene; sc.updateMatrixWorld(true); this.kits[f] = sc; sc.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.metalness > 0.5) o.material.metalness = 0.3; if (f === 'broken_car') { o.material.color.multiply(new THREE.Color(0x5e5650)); o.material.roughness = 0.95; } } }); }); // scorched wrecks
     // painted variants of the CC0 sedan (Innerscene)
@@ -104,6 +123,14 @@ export class World {
       v.traverse(o => { if (o.isMesh && o.material === bodyMat) o.material = m; }); v.updateMatrixWorld(true);
       this.kits['sedan_' + i] = v;
     });
+    // v1.8 real cars (CC0 Innerscene police sedan / SUV): police, military (olive, no livery / bar) and desert (tan) variants, burnt wrecks
+    const [pc, ps] = await Promise.all(['police_car', 'police_suv'].map(f => gltfLoader.loadAsync(asset('assets/props/' + f + '.glb'))));
+    this.kits.police_car = normCar(pc.scene); this.kits.police_suv = normCar(ps.scene);
+    this.kits.suv_olive = normCar(ps.scene.clone(true), { livery: false, lightbar: false, paint: 0x5d6446 });
+    this.kits.suv_tan = normCar(ps.scene.clone(true), { livery: false, lightbar: false, paint: 0xb9a27a });
+    const burnt = (src) => { const v = src.clone(true); const dark = new Map(); const gl = []; v.traverse(o => { if (o.isMesh && o.userData.glass) gl.push(o); }); gl.forEach(o => o.parent.remove(o)); v.traverse(o => { if (!o.isMesh) return; let m = dark.get(o.material); if (!m) { m = o.material.clone(); m.color = new THREE.Color(0.07, 0.06, 0.055); m.map = null; m.roughness = 1; m.metalness = 0.1; dark.set(o.material, m); } o.material = m; }); v.updateMatrixWorld(true); return v; };
+    this.kits.sedan_burnt = burnt(this.kits.sedan_0); this.kits.suv_burnt = burnt(this.kits.suv_olive);
+    for (const k of ['police_car', 'police_suv', 'suv_olive', 'suv_tan']) this.kits[k].traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     this.carN = 0;
     this.inst = new Map();
     // v1.5: preload the Desert Town / Military Base texture sets with everything else (no black first frames on a map switch)
@@ -115,20 +142,80 @@ export class World {
     return this.prop('sedan_' + (k % 6), '.', x, z, rot, opts);
   }
   // queue every mesh under `nodes` (relative to `origin` in kit space) for instanced drawing at world matrix M
+  // v1.8: a prop / facade module is baked once into one mesh per material (in its origin space): the sedan alone had ~40 parts
+  bake(nodes, originM) {
+    this.bakeCache = this.bakeCache || new Map(); const ck = nodes.map(n => n.uuid).join() + originM.elements.join();
+    let b = this.bakeCache.get(ck); if (b) return b;
+    const inv = originM.clone().invert(), byMat = new Map();
+    for (const n of nodes) n.traverse(o => { if (!o.isMesh) return; let l = byMat.get(o.material); if (!l) byMat.set(o.material, l = []); l.push(o); });
+    b = [];
+    for (const [mat, list] of byMat) {
+      const geos = list.map(o => { const g = f32geo(o.geometry).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); for (const k of Object.keys(g.attributes)) g.setAttribute(k, f32(g.attributes[k])); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
+      const m = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+      if (!m) { for (const o of list) b.push({ mesh: o, M: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), name: o.name }); continue; }
+      m.name = list[0].geometry.name; m.computeBoundingSphere();
+      const mesh = new THREE.Mesh(m, mat); mesh.name = list[0].name; b.push({ mesh, M: new THREE.Matrix4(), name: list[0].name });
+    }
+    this.bakeCache.set(ck, b); return b;
+  }
   placeNodes(nodes, originM, M, opts = {}) {
+    for (const part of this.bake(nodes, originM)) {
+      const o = part.mesh;
+      const key = o.uuid + (opts.noShadow || this.lowShadow ? 'n' : '');
+      let e = this.inst.get(key); if (!e) { e = { mesh: o, mats: [], shadow: !opts.noShadow && !this.lowShadow && !this.noShadowMesh(o), refs: [] }; this.inst.set(key, e); }
+      const mm = new THREE.Matrix4().multiplyMatrices(M, part.M); e.mats.push(mm);
+      if (opts.refs) { const r = { e, gi: e.mats.length - 1, base: mm.clone() }; e.refs.push(r); opts.refs.push(r); }
+    }
+  }
+  _oldPlaceNodes(nodes, originM, M, opts = {}) {
     const inv = originM.clone().invert();
     for (const n of nodes) n.traverse(o => {
       if (!o.isMesh) return;
       const key = o.uuid + (opts.noShadow ? 'n' : '');
-      let e = this.inst.get(key); if (!e) { e = { mesh: o, mats: [], shadow: !opts.noShadow }; this.inst.set(key, e); }
-      e.mats.push(new THREE.Matrix4().multiplyMatrices(M, inv).multiply(o.matrixWorld));
+      let e = this.inst.get(key); if (!e) { e = { mesh: o, mats: [], shadow: !opts.noShadow && !this.noShadowMesh(o), refs: [] }; this.inst.set(key, e); }
+      const mm = new THREE.Matrix4().multiplyMatrices(M, inv).multiply(o.matrixWorld); e.mats.push(mm);
+      if (opts.refs) { const r = { e, gi: e.mats.length - 1, base: mm.clone() }; e.refs.push(r); opts.refs.push(r); }
     });
   }
+  // v1.8: small detail meshes (window frames, trims, bolts) do not cast shadows; facade kits are shadowed by their plaster / brick shells
+  noShadowMesh(o) { const n = (o.material && o.material.name || '') + ' ' + (o.name || '') + ' ' + (o.geometry && o.geometry.name || ''); return /facade|trim|objects|windows|glass|frame|sill/i.test(n); } // building shadows come from the solid inner block (one draw)
+  // v1.8: instances are split into 36 m cells so the frustum (and the shadow camera) can cull them; breakable props keep a handle
+  // (instanced mesh + index + rest matrix) so they can be moved / hidden later
+  // v1.8 perf: plain static meshes (road markings, curbs, container rails, trims, merged map parts ...) are merged per
+  // material + shadow flag inside 36 m cells (so distance / frustum culling still works). Breakable props stay separate.
+  mergeStatic() {
+    const keep = new Set(); for (const r of this.breakables) for (const m of r.meshes || []) keep.add(m);
+    const cells = new Map(), C = 36;
+    for (const o of [...this.group.children]) {
+      if (!o.isMesh || o.isInstancedMesh || keep.has(o) || Array.isArray(o.material) || o.children.length || o.userData.keep || o.geometry.morphAttributes && Object.keys(o.geometry.morphAttributes).length) continue;
+      o.updateMatrixWorld(true); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+      if (g.boundingSphere.radius > 60) continue; // ground planes etc.
+      const k = o.material.uuid + (o.castShadow ? 's' : '') + (o.receiveShadow ? 'r' : '') + '|' + Math.floor(c.x / C) + ',' + Math.floor(c.z / C);
+      if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o);
+    }
+    let removed = 0;
+    for (const list of cells.values()) { if (list.length < 2) continue;
+      const geos = list.map(o => { const g = f32geo(o.geometry).applyMatrix4(o.matrixWorld); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
+      const mg = mergeGeometries(geos, false); geos.forEach(g => g.dispose()); if (!mg) continue;
+      const m = new THREE.Mesh(mg, list[0].material); m.castShadow = list[0].castShadow; m.receiveShadow = list[0].receiveShadow; m.renderOrder = list[0].renderOrder; m.userData.merged = true; mg.computeBoundingSphere(); this.group.add(m);
+      for (const o of list) { this.group.remove(o); const i = this.meshes.indexOf(o); if (i >= 0) this.meshes[i] = m; removed++; }
+    }
+    this.meshes = [...new Set(this.meshes)]; this.mergedStatic = removed;
+  }
   finalizeInstances() {
+    const C = 36;
     for (const e of this.inst.values()) {
-      const im = new THREE.InstancedMesh(e.mesh.geometry, e.mesh.material, e.mats.length);
-      e.mats.forEach((m, i) => im.setMatrixAt(i, m)); im.instanceMatrix.needsUpdate = true;
-      im.castShadow = e.shadow; im.receiveShadow = true; im.computeBoundingSphere(); this.group.add(im);
+      const cells = new Map();
+      e.mats.forEach((m, i) => { const k = Math.floor(m.elements[12] / C) + ',' + Math.floor(m.elements[14] / C); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); });
+      const where = new Array(e.mats.length);
+      for (const ids of cells.values()) {
+        const im = new THREE.InstancedMesh(e.mesh.geometry, e.mesh.material, ids.length);
+        ids.forEach((gi, li) => { im.setMatrixAt(li, e.mats[gi]); where[gi] = [im, li]; }); im.instanceMatrix.needsUpdate = true;
+        im.castShadow = e.shadow; im.receiveShadow = true; im.computeBoundingSphere(); im.userData.shared = true;
+        if (e.refs.length) { im.boundingSphere.radius += 8; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); } // moved props stay inside the culling sphere
+        this.group.add(im);
+      }
+      for (const r of e.refs) { [r.im, r.li] = where[r.gi]; }
     }
     this.inst.clear();
   }
@@ -152,7 +239,20 @@ export class World {
     const n = this.kits[kitName].getObjectByName(name); if (!n) return null; const b = new THREE.Box3().setFromObject(n);
     return { nodes: [n], origin: new THREE.Matrix4().makeTranslation(b.min.x, b.min.y, 0), width: b.max.x - b.min.x };
   }
+  // v1.8 LOD: skyline blocks outside the arena (no collider) are a single textured box on phones / LOW (12 triangles instead of ~40k)
+  farMat(kit, seed) {
+    this.farMats = this.farMats || {}; const key = kit + (seed % 3); if (this.farMats[key]) return this.farMats[key];
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
+    const wall = kit === 'apt' ? ['#b9a48c', '#a68f78', '#c4b29c'][seed % 3] : ['#8a5a44', '#7a4e3c', '#94644c'][seed % 3];
+    x.fillStyle = wall; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 60, 64, 4);
+    for (const [wx, ww] of [[6, 20], [38, 20]]) { x.fillStyle = '#1d2228'; x.fillRect(wx, 14, ww, 30); x.fillStyle = 'rgba(150,170,190,.35)'; x.fillRect(wx + 2, 16, ww - 4, 12); x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(wx - 2, 44, ww + 4, 3); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return (this.farMats[key] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
+  }
   building(x0, z0, x1, z1, floors, kit, seed = 1, collide = true) {
+    if (!collide && this.lite) { const H = floors * 3, w = x1 - x0, d = z1 - z0, g = new THREE.BoxGeometry(w, H, d); const uv = g.attributes.uv;
+      const dims = [[d, H], [d, H], [w, d], [w, d], [w, H], [w, H]]; for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 3, uv.getY(i) * dims[f][1] / 3); }
+      const m = new THREE.Mesh(g, this.farMat(kit, seed)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; this.group.add(m); this.buildings.push({ x0, z0, x1, z1, H }); return; }
     let s = seed * 9301 + 49297; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
     const K = kit === 'apt' ? 'modular_urban_apartments_facade' : 'modular_factory_facade';
     const ground = kit === 'apt'
@@ -174,30 +274,33 @@ export class World {
     const crown = this.trim(K, 'crown_standard_standard_01');
     for (const f of faces) {
       q.setFromAxisAngle(up, f.rot);
-      for (let fl = 0; fl < floors; fl++) {
+      for (let fl = 0; fl < (this.lowShadow ? 1 : floors); fl++) { // v1.8 LOW: only the street-level floor is modelled, the floors above are a textured shell
         let u = 0;
         while (u < f.len - 0.01) {
           let name = fl === 0 ? ground[(rnd() * ground.length) | 0] : upper[fl % 2];
           let m = this.module(K, name);
           if (!m || u + m.width > f.len + 0.01) m = this.module(K, fl === 0 ? 'wall_standard_standard_01' : upper[0]);
           const p = f.at(u); p.y = fl * 3;
-          this.placeNodes(m.nodes, m.origin, new THREE.Matrix4().compose(p, q, one));
+          this.placeNodes(m.nodes, m.origin, new THREE.Matrix4().compose(p, q, one), { noShadow: !collide });
           u += m.width;
         }
         if (fl > 0 && corn) for (let u2 = 0; u2 < f.len - 0.01; u2 += 3) { const p = f.at(u2); p.y = fl * 3 - 0.1; this.placeNodes(corn.nodes, corn.origin, new THREE.Matrix4().compose(p, q, one)); }
       }
-      if (crown) for (let u2 = 0; u2 < f.len - 0.01; u2 += 3) { const p = f.at(u2); p.y = H; this.placeNodes(crown.nodes, crown.origin, new THREE.Matrix4().compose(p, q, one), { noShadow: true }); }
+      if (crown && !this.lowShadow) for (let u2 = 0; u2 < f.len - 0.01; u2 += 3) { const p = f.at(u2); p.y = H; this.placeNodes(crown.nodes, crown.origin, new THREE.Matrix4().compose(p, q, one), { noShadow: true }); }
     }
+    if (this.lowShadow && floors > 1) { const w = x1 - x0, d = z1 - z0, Hs = H - 3, g = new THREE.BoxGeometry(w + 0.1, Hs, d + 0.1); const uv = g.attributes.uv;
+      const dims = [[d, Hs], [d, Hs], [w, d], [w, d], [w, Hs], [w, Hs]]; for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 3, uv.getY(i) * dims[f][1] / 3); }
+      const m = new THREE.Mesh(g, this.farMat(kit, seed)); m.position.set((x0 + x1) / 2, 3 + Hs / 2, (z0 + z1) / 2); m.receiveShadow = true; this.group.add(m); }
     // corner piers
     const pier = this.kits[K].getObjectByName(kit === 'apt' ? 'wall_pier_corner_01' : 'wall_pier_corner_01');
     if (pier) {
       const pb = new THREE.Box3().setFromObject(pier); const pc = pb.getCenter(new THREE.Vector3());
       const po = new THREE.Matrix4().makeTranslation(pc.x, pb.min.y, pc.z);
-      for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) for (let fl = 0; fl < floors; fl++) this.placeNodes([pier], po, new THREE.Matrix4().makeTranslation(cx, fl * 3, cz));
+      for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) for (let fl = 0; fl < (this.lowShadow ? 1 : floors); fl++) this.placeNodes([pier], po, new THREE.Matrix4().makeTranslation(cx, fl * 3, cz));
     }
     // interior blocker (dark rooms behind the glass) + roof
     const inner = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.7, H - 0.05, z1 - z0 - 0.7), this.interiorMat || (this.interiorMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 1 })));
-    inner.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); inner.castShadow = true; this.group.add(inner);
+    inner.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); inner.castShadow = collide; this.group.add(inner);
     const roof = this.addBox((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 0.1, 0.3, z1 - z0 - 0.1, this.pbr('concrete_floor_worn_001', { color: 0x9a968e }), { y: H - 0.2, tile: 4, collide: false });
     roof.castShadow = true;
     if (collide) this.boxes.push(new Box(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, H, z1), 'concrete'));
@@ -215,12 +318,15 @@ export class World {
       pc = this.propCache[key] = { nodes, origin: new THREE.Matrix4().makeTranslation(ctr.x, b.min.y, ctr.z), size: b.getSize(new THREE.Vector3()) };
     }
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
-    this.placeNodes(pc.nodes, pc.origin, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)), { noShadow: !shadow });
+    const cls = brkClass(file), refs = cls ? [] : null;
+    this.placeNodes(pc.nodes, pc.origin, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)), { noShadow: !shadow, refs });
+    let box = null;
     if (collide) {
       const hw = pc.size.x / 2 + pad, hd = pc.size.z / 2 + pad, c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
-      const ex = hw * c + hd * s, ez = hw * s + hd * c;
-      this.boxes.push(new Box(new THREE.Vector3(x - ex, y, z - ez), new THREE.Vector3(x + ex, y + pc.size.y, z + ez), kind));
+      const ex = Math.max(0.16, hw * c + hd * s), ez = Math.max(0.16, hw * s + hd * c); // v1.8: thin posts (lamps) keep a real collider
+      box = new Box(new THREE.Vector3(x - ex, y, z - ez), new THREE.Vector3(x + ex, y + pc.size.y, z + ez), kind); this.boxes.push(box);
     }
+    if (cls) this.addBrk({ cls, file, refs, box, x, y, z, rot, hw: pc.size.x / 2, hd: pc.size.z / 2, h: pc.size.y, kind });
     return pc.size;
   }
   stripe(x, z, w, d, mat, rot = 0) {
@@ -230,14 +336,14 @@ export class World {
   // v1.5: several maps. build() tears down the previous one and builds the requested map (city / desert / base).
   clear() {
     for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.userData.shared) o.geometry.dispose(); }
-    this.boxes = []; this.meshes = []; this.buildings = []; this.floorRects = []; this.carN = 0; this.inst = new Map();
+    this.boxes = []; this.meshes = []; this.buildings = []; this.breakables = []; this.floorRects = []; this.carN = 0; this.inst = new Map();
   }
   build(opts = {}) {
-    this.lite = !!opts.lite; const map = opts.map || 'city';
+    this.lite = !!opts.lite; this.lowShadow = !!opts.lowShadow; const map = opts.map || 'city';
     this.clear(); this.mapId = map;
     this.env = { sun: 0xfff0dc, sunI: 3.2, fogD: 0.0065, fogTint: null, hemiSky: 0xbcd0e6, hemiGround: 0x3a332c, hemiI: 0.35, envI: 0.75, bgI: 0.9, exposure: null, minimap: { bg: '#2b3036', roads: true, hi: '#8b9097', lo: '#626870' } };
     if (map === 'desert') buildDesert(this); else if (map === 'base') buildBase(this); else this.buildCity();
-    this.finalizeInstances();
+    this.finalizeInstances(); this.mergeStatic();
     this.nav = new NavGrid(this.boxes, ARENA, 1, 0.55);
     // never spawn anything inside a collider
     const snap = (v) => { const c = this.nav.nearestFree(...this.nav.toCell(v.x, v.z)); if (!c) return v; const w = this.nav.toWorld(c[0], c[1]); const [i, j] = this.nav.toCell(v.x, v.z); return c[0] === i && c[1] === j ? v : w; };
@@ -313,7 +419,7 @@ export class World {
         this.prop('concrete_road_barrier', 'concrete_road_barrier$', k * 1.6, s * 44, 0, { kind: 'concrete' });
         this.prop('concrete_road_barrier', 'concrete_road_barrier$', s * 44, k * 1.6, Math.PI / 2, { kind: 'concrete' });
       }
-      this.prop('covered_car', '.', 3.5, s * 41, 0.25 * s, { kind: 'metal' });
+      this.prop(s > 0 ? 'police_car' : 'police_suv', '.', 3.5, s * 40.6, 0.25 * s + Math.PI / 2, { kind: 'metal' });
       this.prop('covered_car', '.', s * 41, -3.5, Math.PI / 2 + 0.2, { kind: 'metal' });
       this.boxes.push(new Box(new THREE.Vector3(-9.5, 0, s > 0 ? 44.5 : -46), new THREE.Vector3(9.5, 6, s > 0 ? 46 : -44.5), 'concrete'));
       this.boxes.push(new Box(new THREE.Vector3(s > 0 ? 44.5 : -46, 0, -9.5), new THREE.Vector3(s > 0 ? 46 : -44.5, 6, 9.5), 'concrete'));
@@ -373,7 +479,7 @@ export class World {
     sb(-3.2, -13, 0); sb(3.4, 13.5, Math.PI); sb(13, 3.2, Math.PI / 2); sb(-13.5, -3, -Math.PI / 2);
     sb(1.2, -27, 0.1, true); sb(-1.5, 24, 0, true); sb(26, -1.2, Math.PI / 2, true); sb(-25, 1.4, Math.PI / 2, true);
     sb(-20.5, -6.8, 0, true); sb(-12.5, -33, 0); sb(37, -30.5, 0, true); sb(18, 30.5, 0); sb(-6.8, -21.5, Math.PI / 2, true); sb(7.4, 35.2, Math.PI / 2, true);
-    const wreck = (x, z, r) => this.prop('broken_car', '.', x, z, r, { kind: 'metal' });
+    const wreck = (x, z, r) => this.prop('sedan_burnt', '.', x, z, r, { kind: 'metal' });
     wreck(-2.3, -34.5, 0.35); wreck(2.8, 20, -0.5); wreck(33, 2.6, 1.9); wreck(-31, -2.2, 1.2);
     this.jersey(3.5, -6.8, false, 0); this.jersey(-6.8, 4, true, 0); this.jersey(-3.2, 30, false, 0); this.jersey(30, -3.6, true, 0);
     this.crate(4.6, -16.5, 1.1, 0, 0.2); this.crate(4.4, -15.4, 1.0, 0, 0.6); this.crate(-4.8, 16.2, 1.2, 0, 0.1); this.crate(-17, 4.8, 1.1, 0, 0.4);
@@ -383,7 +489,7 @@ export class World {
 
     this.playerSpawn = new THREE.Vector3(0, 0, 4);
     this.teamSpawns = [[[-36, -38], [-12, -40], [20, -40], [0, -40], [-28.5, -26], [38, -22]], [[40, 30], [30, 40], [-38, 33], [-20, 42], [0, 40], [-40, 12]]];
-    this.vehicleSpawns = [[-3.3, 10, Math.PI], [16, -3.3, -Math.PI / 2]];
+    this.vehicleSpawns = [[-3.3, 10, Math.PI], [16, -3.3, -Math.PI / 2]]; this.vehicleKits = ['police_car', 'police_suv'];
     this.points = { extract: new THREE.Vector3(27, 0, -27), defend: new THREE.Vector3(0, 0, 0), hvt: new THREE.Vector3(-22, 0, -20), hvtGuard: [[-22, -24], [-14, -16], [-24, -12]] };
     this.medkitSpots = [[0, -22], [22, 0], [-22, 0], [0, 24]].map(([x, z]) => new THREE.Vector3(x, 0, z));
     this.enemySpawns = [[-36, -38], [-12, -40], [38, -22], [20, -40], [40, 30], [30, 40], [-38, 33], [-20, 42], [0, -40], [40, 0], [0, 40], [-40, 0], [-28.5, -26]].map(([x, z]) => new THREE.Vector3(x, 0, z));

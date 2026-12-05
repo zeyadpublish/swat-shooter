@@ -68,6 +68,14 @@ export class FX {
     // explosions: additive fireball sprites + a big short-lived light
     this.fire = [];
     for (let i = 0; i < 18; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puffTex, color: new THREE.Color(9, 4, 1.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false })); s.visible = false; scene.add(s); this.fire.push({ s, life: 0, max: 1, vel: new THREE.Vector3(), size: 1 }); }
+    // v1.8 debris: one instanced mesh of small chunks (wood / concrete / metal / sand / glass), pooled, gravity + ground bounce, then sleep
+    this.ND = 140; const dg = new THREE.BoxGeometry(1, 1, 1);
+    this.deb = new THREE.InstancedMesh(dg, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.1 }), this.ND); this.deb.frustumCulled = false; this.deb.castShadow = false;
+    this.debS = []; const hide = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.ND; i++) { this.deb.setMatrixAt(i, hide); this.deb.setColorAt(i, new THREE.Color(1, 1, 1)); this.debS.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, floor: 0 }); }
+    this.deb.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(this.deb); this.dbi = 0; this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
+    // shockwave ring
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.2, 1.4), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
+    this.ring.visible = false; this.ringLife = 0; scene.add(this.ring);
     this.boomLife = 0; // the explosion reuses the muzzle-flash light (one point light in the scene keeps shaders cheap)
   }
   muzzleFlash(muzzle, dir, withLight = true, scale = 1) {
@@ -143,9 +151,25 @@ export class FX {
       f.vel.set((Math.random() - 0.5) * 6, 2 + Math.random() * 5, (Math.random() - 0.5) * 6); f.s.scale.setScalar(f.size);
     }
     for (let i = 0; i < 12; i++) this.puff(c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)), 0x222222, 1.6 + Math.random(), 2.5 + Math.random() * 1.5, 0.7, new THREE.Vector3((Math.random() - 0.5) * 3, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 3), 2.5);
+    this.shockwave(c, 9); this.debris(c, 18, 0x2a2622, null, 0.22, 7, 4);
     this.sparksAt(c, 70, new THREE.Vector3(0, 1, 0)); this.sparksAt(c, 50, new THREE.Vector3(0, 0.4, 0));
     this.light.position.copy(c).add(new THREE.Vector3(0, 1.5, 0)); this.light.distance = 30; this.light.color.set(0xff8a3a); this.light.intensity = 900; this.boomLife = 0.6; this.lightLife = 0;
   }
+  // n chunks at p, thrown along vel (+ spread), colour, size range
+  debris(p, n, color, vel = null, size = 0.18, spread = 3, life = 3.5) {
+    const col = new THREE.Color(color);
+    for (let k = 0; k < n; k++) {
+      const i = this.dbi = (this.dbi + 1) % this.ND, d = this.debS[i];
+      d.p.copy(p).add(new THREE.Vector3((Math.random() - 0.5) * 0.6, Math.random() * 0.5, (Math.random() - 0.5) * 0.6));
+      d.v.set((Math.random() - 0.5) * spread, 1.5 + Math.random() * spread, (Math.random() - 0.5) * spread); if (vel) d.v.add(vel);
+      d.w.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14); d.q.identity();
+      const sz = size * (0.5 + Math.random()); d.s.set(sz, sz * (0.4 + Math.random() * 0.6), sz * (0.6 + Math.random() * 0.8)); d.life = life * (0.7 + Math.random() * 0.6); d.floor = 0.02; d.awake = true;
+      this.deb.setColorAt(i, col.clone().multiplyScalar(0.75 + Math.random() * 0.4));
+    }
+    this.deb.instanceColor.needsUpdate = true; this.debAny = true;
+  }
+  shockwave(c, R = 8) { this.ring.position.set(c.x, c.y - 0.6, c.z); this.ring.visible = true; this.ringLife = 0.45; this.ringR = R; this.ring.scale.setScalar(0.5); }
+  flame(p, s = 0.6) { const f = this.fire.find(x => x.life <= 0); if (!f) return; f.s.visible = true; f.life = f.max = 0.35 + Math.random() * 0.3; f.size = s * (0.7 + Math.random() * 0.6); f.s.position.copy(p); f.vel.set((Math.random() - 0.5) * 0.6, 1.2 + Math.random(), (Math.random() - 0.5) * 0.6); f.s.scale.setScalar(f.size); }
   shell(char) {
     const s = this.shells[this.si = (this.si + 1) % this.shells.length];
     char.eject.getWorldPosition(s.m.position);
@@ -168,6 +192,14 @@ export class FX {
       const hp = t.from.clone().addScaledVector(t.dir, head);
       t.m.position.copy(hp); t.m.lookAt(hp.clone().add(t.dir)); t.m.scale.set(1, 1, Math.max(0.01, head - tail));
     }
+    if (this.ringLife > 0) { this.ringLife -= dt; const k = 1 - this.ringLife / 0.45; this.ring.scale.setScalar(0.5 + k * this.ringR); this.ring.material.opacity = (1 - k) * 0.8; if (this.ringLife <= 0) this.ring.visible = false; }
+    if (this.debAny) { let awake = false; const m = this._m;
+      for (let i = 0; i < this.ND; i++) { const d = this.debS[i]; if (d.life <= 0) continue;
+        d.life -= dt; if (d.life <= 0) { this.deb.setMatrixAt(i, m.makeScale(0, 0, 0)); awake = true; continue; }
+        if (d.awake) { awake = true; d.v.y -= 12 * dt; d.p.addScaledVector(d.v, dt); this._q.setFromEuler(this._e.set(d.w.x * dt, d.w.y * dt, d.w.z * dt)); d.q.multiply(this._q);
+          if (d.p.y < d.floor + d.s.y * 0.5) { d.p.y = d.floor + d.s.y * 0.5; d.v.y *= -0.3; d.v.x *= 0.55; d.v.z *= 0.55; d.w.multiplyScalar(0.5); if (Math.abs(d.v.y) < 0.4 && d.v.lengthSq() < 0.3) d.awake = false; } }
+        const sc = d.life < 0.5 ? d.s.clone().multiplyScalar(d.life / 0.5) : d.s; m.compose(d.p, d.q, sc); this.deb.setMatrixAt(i, m); }
+      this.deb.instanceMatrix.needsUpdate = true; if (!awake) this.debAny = this.debS.some(d => d.life > 0); }
     let any = false;
     for (let i = 0; i < this.NS; i++) if (this.spLife[i] > 0) {
       any = true; this.spLife[i] -= dt; this.spVel[i * 3 + 1] -= 9.8 * dt;

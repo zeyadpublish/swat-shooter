@@ -2,6 +2,15 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v1.8 cars, destruction, performance
+- Performance: decimated city props and facades, props baked per material in 36 m culled cells, no shadows from small props on LOW, phones start on LOW with dynamic resolution (pixel ratio capped at 1.1).
+- Real 3D cars everywhere (CC0 Innerscene police sedan / police SUV, olive and tan SUV variants, painted sedans, burnt wrecks); the menu police car is the real model with flashing lenses.
+- Vehicle damage: dents, smoke, broken glass, engine fire, explosion into a burnt wreck. High-speed car-vs-car hits shove and spin the other car.
+- Passenger seat (X / SEAT): shoot out of the window (about 105 degrees to each side), switch seats.
+- Everything in the city except buildings breaks: lamps, palms, hydrants, bins, tyres, bags, barriers, sandbags, crates, barrels (red ones explode), stalls, parked cars, containers, fuel tanks.
+- Grenade (G) and C4 (Z, sticks to cars, press again to detonate), 3D models, synced in multiplayer.
+- Car buttons copied from the reference: round left / right, BRAKE/REV, angled GAS pedal, EXIT, speed with a segmented bar. Editable in Customize Controls (CAR CONTROLS).
+
 ## v1.7 menus
 - PLAY, OPERATORS, CAMPAIGN (scrollable, one section per map), WEAPONS (gunsmith), STORE, MULTIPLAYER and MAP SELECT rebuilt after the ui17 mockups on a 1024x572 stage that scales to the phone (740x360 to 1024x600).
 - Top bar: medkits, gold with + (opens the store), rank hex badge with XP bar. PLAY: ping, DAILY REWARDS (25 to 200 coins a day, a medkit on day 7), STORY / CO-OP / SOLO / OFFLINE / ONLINE / 2X XP tags (online matches really give double XP).

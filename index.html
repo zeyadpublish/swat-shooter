@@ -99,13 +99,18 @@
     <button id="tChat" class="tb small mponly" data-icon="chat" aria-label="Quick chat"></button>
     <button id="tUse" data-label="DRIVE" class="tb" aria-label="Enter / exit vehicle"><span data-icon="car"></span><b id="tUseL">DRIVE</b></button>
     <div id="drivepad">
-      <button id="tSteerL" class="tb dv steer" aria-label="Steer left"><span data-icon="chevron"></span></button>
-      <button id="tSteerR" class="tb dv steer" aria-label="Steer right"><span data-icon="chevron"></span></button>
-      <button id="tBrake" class="tb dv pedal" aria-label="Brake / reverse"><b>BRAKE</b><small>REV</small></button>
-      <button id="tGas" class="tb dv pedal gas" aria-label="Accelerate"><b>GAS</b></button>
+      <button id="tSteerL" data-label="STEER LEFT" class="tb dv steer" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="tSteerR" data-label="STEER RIGHT" class="tb dv steer" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button id="tBrake" data-label="BRAKE / REV" class="tb dv brake" aria-label="Brake / reverse"><b>BRAKE</b><small>REV</small><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.2 6.5a8.5 8.5 0 0 0 0 11M18.8 6.5a8.5 8.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      <button id="tGas" data-label="GAS" class="tb dv gas" aria-label="Accelerate"><b>GAS</b><svg viewBox="0 0 24 24"><path d="M7 20h11l-1-3H9.5L14 6.5 12.2 5.6 7.4 16.2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 21h14" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <button id="tExit" data-label="EXIT" class="tb dv exit" aria-label="Exit vehicle"><b>EXIT</b></button>
+      <div id="carSpd" data-label="SPEED" class="dv"></div>
       <button id="tHorn" class="tb small dv" aria-label="Horn"><b>HORN</b></button>
       <button id="tCam" class="tb small dv" aria-label="Camera distance"><b>CAM</b></button>
     </div>
+    <button id="tNade" data-label="GRENADE" class="tb small bombbtn" aria-label="Throw grenade"><svg viewBox="0 0 24 24"><ellipse cx="11" cy="14.5" rx="5.6" ry="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 8.6V6.4h5v2.2M13.5 6.6l4-1.6M16.8 3.6a1.8 1.8 0 1 1 0 .1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M6 13h10M6.5 16.5h9" stroke="currentColor" stroke-width="1" opacity=".6"/></svg><b id="tNadeN">3</b></button>
+    <button id="tC4" data-label="C4" class="tb small bombbtn" aria-label="Plant / detonate C4"><svg viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="10" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.2 8v10M12 8v10M15.8 8v10" stroke="currentColor" stroke-width="1" opacity=".6"/><path d="M14 8c0-3 3-4 5-3" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="19.5" cy="5" r="1.4" fill="#ff4a3a"/></svg><b id="tC4N">2</b></button>
+    <button id="tSeat" data-label="SEAT" class="tb small" aria-label="Switch seat"><svg viewBox="0 0 24 24"><path d="M7 4v10h9l2 6M7 14l-1 6M10 9h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 3l3 2.5-3 2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><b>SEAT</b></button>
     <button id="tMed" data-label="MEDKIT" class="tb small" aria-label="Use medkit"><span data-icon="cross"></span><b id="tMedN">1</b></button>
   </div>
 </div>
@@ -138,7 +143,7 @@
 <div id="hintbar" class="hidden desktoponly"><span><kbd>ESC</kbd>BACK</span><span><kbd>Q</kbd><kbd>E</kbd>TABS</span></div>
 
 <div id="menu" class="screen hidden v17"><div class="stg">
-  <div class="phead"><small>SWAT: URBAN SIEGE <span class="ver">v1.7</span></small><h1>PLAY</h1></div>
+  <div class="phead"><small>SWAT: URBAN SIEGE <span class="ver">v1.8</span></small><h1>PLAY</h1></div>
   <div class="ping" id="pingTxt"><i class="wifi"></i>PING: —</div>
   <div class="mbuttons">
     <button id="btnCampaign" class="mcard"><span class="mt">CAMPAIGN</span><span class="ms" id="campSub">ACT I: URBAN SIEGE (0% PROGRESS)</span><span class="tags"><em class="g">STORY</em><em>CO-OP</em></span></button>
@@ -241,7 +246,7 @@
 </div>
 
 <div id="layouted" class="hidden">
-  <div class="lebar"><b id="leName">TAP A CONTROL</b><label>SIZE <input id="leSize" type="range" min="0.5" max="1.8" step="0.05" value="1"></label><label>ALL <input id="leAll" type="range" min="0.6" max="1.5" step="0.05" value="1"></label><button id="leReset" class="small">RESET</button><button id="leCancel" class="small">CANCEL</button><button id="leDone" class="small primary">SAVE</button></div>
+  <div class="lebar"><b id="leName">TAP A CONTROL</b><label>SIZE <input id="leSize" type="range" min="0.5" max="1.8" step="0.05" value="1"></label><label>ALL <input id="leAll" type="range" min="0.6" max="1.5" step="0.05" value="1"></label><button id="leMode" class="small">CAR CONTROLS</button><button id="leReset" class="small">RESET</button><button id="leCancel" class="small">CANCEL</button><button id="leDone" class="small primary">SAVE</button></div>
 </div>
 
 <div id="pause" class="screen hidden dim">

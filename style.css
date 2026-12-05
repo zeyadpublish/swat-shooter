@@ -1423,3 +1423,52 @@ body.scr-loadout #topbar, body.scr-mpmenu #topbar { }
 #maps.v17 .scrfoot { justify-content: flex-start; width: auto; right: auto; background: none; padding: 0; border: 0; }
 #maps.v17 .mtx p { font-size: 16px; height: 60px; } #maps.v17 .mtx small { font-size: 16px; }
 #campaign.v17 .scrfoot { justify-content: flex-start; right: auto; background: none; padding: 0; border: 0; width: auto; }
+
+/* ===================== v1.8 car controls (ref/v18/car-buttons.jpg) ===================== */
+#drivepad .dv { position: absolute; right: auto !important; bottom: auto !important; margin: 0; pointer-events: auto; }
+#drivepad .tb.dv { display: flex; align-items: center; justify-content: center; flex-direction: column; color: #f4f4f4; padding: 0;
+  background: radial-gradient(circle at 50% 40%, rgba(58,60,62,.82), rgba(22,23,25,.86)); border: 2px solid rgba(255,255,255,.82) !important;
+  box-shadow: 0 0 0 calc(var(--rr, 40px) * .07) rgba(0,0,0,.28), 0 0 0 calc(var(--rr, 40px) * .1) rgba(255,255,255,.55), 0 4px 14px rgba(0,0,0,.35); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#drivepad .tb.steer { border-radius: 50%; }
+#drivepad .tb.steer svg { width: 46%; height: 46%; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+#drivepad .tb.brake { border-radius: 50%; }
+#drivepad .tb.brake b { font: 700 calc(var(--rr, 40px) * .30) / 1 var(--font); letter-spacing: .04em; }
+#drivepad .tb.brake small { font: 600 calc(var(--rr, 40px) * .15) / 1.2 var(--font); letter-spacing: .14em; color: rgba(255,255,255,.62); }
+#drivepad .tb.brake svg { width: 26%; height: 26%; margin-top: 4%; opacity: .8; }
+#drivepad .tb.gas { border-radius: 42% 42% 30% 30% / 24% 24% 14% 14%; transform: rotate(10deg); justify-content: flex-start !important; padding-top: 22% !important; }
+#drivepad .tb.gas b { font: 700 calc(var(--rr, 60px) * .19) / 1 var(--font); letter-spacing: .05em; transform: rotate(-9deg); }
+#drivepad .tb.gas svg { position: absolute; bottom: 12%; width: 44%; height: 30%; opacity: .75; transform: rotate(-9deg); }
+#drivepad .tb.dv.down { background: radial-gradient(circle at 50% 40%, rgba(110,112,114,.9), rgba(40,41,43,.9)); }
+#drivepad .tb.gas.down { background: linear-gradient(rgba(143,211,106,.5), rgba(40,60,30,.85)); }
+#drivepad .tb.brake.down { background: radial-gradient(circle, rgba(232,87,74,.55), rgba(60,22,20,.88)); }
+#drivepad .tb.exit { transform: translate(-50%, -50%); border-radius: 2px !important; border: 0 !important; box-shadow: none; background: #0d1018 !important; padding: 3px 10px; min-width: 0; height: auto; width: auto; }
+#drivepad .tb.exit b { font: 700 calc(var(--rr, 20px) * .55 + 6px) / 1.1 var(--font); letter-spacing: .08em; }
+#carSpd { transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; pointer-events: none !important; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+#carSpd b { font: 700 15px/1 var(--font); font-variant-numeric: tabular-nums; min-width: 26px; text-align: right; }
+#carSpd .bar { display: flex; gap: 3px; } #carSpd .bar i { width: 15px; height: 5px; background: rgba(150,150,150,.55); transform: skewX(-20deg); } #carSpd .bar i.on { background: #f2cf3d; box-shadow: 0 0 4px rgba(242,207,61,.6); }
+body.mobile.driving #tUse, body.mobile.driving #touch > #tUse.refctl { display: none !important; } /* the EXIT tag replaces it */
+body.mobile.driving #tHorn { left: auto !important; right: calc(12px + var(--sar)) !important; top: calc(10px + 112px * var(--ts, 1) + var(--sat)) !important; bottom: auto !important; }
+body.mobile.driving #vehbox .vs { display: none; } /* speed moved to the bottom read-out */
+body.editing.editcar #drivepad { display: block; position: absolute; inset: 0; pointer-events: none; }
+body.editing.editcar #drivepad #tHorn, body.editing.editcar #drivepad #tCam { display: none; }
+body.editing.editcar #carSpd:empty::before { content: '36'; font: 700 15px var(--font); } body.editing.editcar #carSpd:empty::after { content: ''; width: 220px; height: 5px; background: repeating-linear-gradient(90deg, #f2cf3d 0 15px, transparent 15px 18px); }
+body.editing.editcar #joybase, body.editing.editcar #tSprint, body.editing.editcar #tMed, body.editing.editcar #tUse, body.editing.editcar #tAim, body.editing.editcar #tReload, body.editing.editcar #tFire, body.editing.editcar #tCrouch, body.editing.editcar #tNade, body.editing.editcar #tC4, body.editing.editcar #tFireL { visibility: hidden; }
+#drivepad .dv.sel, .bombbtn.sel, #tSeat.sel { outline: 2px dashed #f2cf3d; outline-offset: 4px; }
+/* bombs + seat */
+.bombbtn, #tSeat { display: none; flex-direction: column; align-items: center; justify-content: center; }
+body.mobile .bombbtn, body.editing .bombbtn { display: flex; }
+.bombbtn svg, #tSeat svg { width: 52%; height: 52%; } .bombbtn b, #tSeat b { font: 700 10px/1 var(--font); margin-top: 1px; }
+body.driving .bombbtn { display: none !important; }
+body.mobile.canseat #tSeat, body.editing.editcar #tSeat { display: flex; }
+.bombbtn.empty { opacity: .35; } #tC4.armed { border-color: #ff5a48 !important; color: #ff8a7a; animation: c4pulse 0.8s infinite; }
+@keyframes c4pulse { 50% { box-shadow: 0 0 0 4px rgba(255,90,72,.35); } }
+/* passenger: shooting buttons stay, no walking */
+body.riding #joybase, body.riding #tSprint, body.riding #tCrouch, body.riding #tJump, body.riding #tMed { display: none !important; }
+body.riding #tUse { display: flex; }
+#hud .bombhud { position: absolute; right: calc(30px + var(--sar)); bottom: calc(118px + var(--sab)); font: 600 11px var(--font); letter-spacing: .12em; color: rgba(255,255,255,.75); text-shadow: 0 1px 2px #000; }
+body.mobile #hud .bombhud { display: none; }
+#drivepad .tb.dv::after, #tSeat::after, .bombbtn::after { display: none !important; }
+#drivepad .tb.gas b { margin-top: 0; }
+body.mobile.driving #healthbox { display: none !important; } /* the car HUD owns the bottom centre (car health stays in the top bar) */
+#drivepad .tb.gas { padding-top: 0 !important; justify-content: center !important; }
+#drivepad .tb.gas b { position: absolute; top: 24%; left: 0; right: 0; text-align: center; display: block !important; color: #f4f4f4; z-index: 2; }

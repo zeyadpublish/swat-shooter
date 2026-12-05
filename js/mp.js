@@ -59,7 +59,7 @@ class Puppet {
     if (st.w && c.gunId !== st.w && WEAPON_BY_ID[st.w]) c.setGun(st.w);
     if (st.a) c.play(st.a, { fade: 0.2, once: ONCE.test(st.a), sync: LOCO.test(st.a) && LOCO.test(c.currentName), timeScale: st.ts || 1 });
     c.root.position.copy(this.pos);
-    if (st.f & 16) { const v = this.mp.vehicleOf(this.id); if (v) { this.mp.g.vehicles.poseDriver(c, v); this.wasDriving = true; } else c.root.visible = false; } // driving: seated in the cab
+    if (st.f & 16) { const v = this.mp.vehicleOf(this.id); if (v) { this.mp.g.vehicles.poseDriver(c, v, v.passenger === this.id ? 'p' : 'd'); this.wasDriving = true; } else c.root.visible = false; } // driving: seated in the cab
     else if (this.wasDriving) { this.wasDriving = false; if (c.gun) c.gun.visible = true; c.ikTarget = 1; }
     c.update(dt);
     // footsteps
@@ -220,9 +220,12 @@ export class MP {
       case 'sh': this.onClientShot(p, m); break;
       case 'ch': this.chat(p.id, String(m.m || '').slice(0, 80)); break;
       case 'bye': this.net.kick(pid); break;
-      case 've': { const v = this.g.vehicles.list[m.v | 0], last = p.hist[p.hist.length - 1]; if (v && !p.dead && last && v.rectDist(last.p) < 3.5 && !this.vehicleOf(p.id)) this.g.vehicles.enter(v, p.id); break; }
+      case 've': { const v = this.g.vehicles.list[m.v | 0], last = p.hist[p.hist.length - 1]; if (v && !p.dead && last && v.rectDist(last.p) < 3.5 && !this.vehicleOf(p.id)) this.g.vehicles.enter(v, p.id, m.s === 'p' ? 'p' : 'd'); break; }
+      case 'vs': { const v = this.vehicleOf(p.id); if (v) this.g.vehicles.switchSeat(v, p.id); break; }
+      case 'pb': { if (now() - (p.lastPb || 0) < 0.04) break; p.lastPb = now(); this.applyPropHit(m); this.net.broadcast({ ...m, o: p.id }); break; }
+      case 'gr': { if (!p.dead) this.g.bombs.hostSpawn(m, p.id); break; }
       case 'hl': if (!p.dead) p.hp = Math.min(100, p.hp + Math.min(20, Math.max(0, +m.n || 0))); break;
-      case 'vx': { const v = this.vehicleOf(p.id); if (v) this.g.vehicles.eject(v); break; }
+      case 'vx': { const v = this.vehicleOf(p.id); if (v) this.g.vehicles.ejectWho(v, p.id); break; }
       case 'vd': { const v = this.g.vehicles.list[m.v | 0]; const d = Math.min(120, Math.max(0, +m.d || 0)); if (v && !p.dead && now() - (p.lastVd || 0) > 0.06) { p.lastVd = now(); v.damage(d, p.id); } break; }
     }
   }
@@ -256,6 +259,8 @@ export class MP {
       case 'st': this.beginMatch(m); break;
       case 'ro': this.syncPlayers(m.pl.map(([id, name, team, k, d, s, op]) => ({ id, name, team, k, d, s, op }))); break;
       case 'sn': this.onSnapshot(m); break;
+      case 'pb': if (m.o !== this.myId) this.applyPropHit(m); break;
+      case 'bx': this.g.bombs.onNet(m); break;
       case 'fx': this.onFx(m); break;
       case 'ht': this.onHitConfirm(m); break;
       case 'dm': this.onLocalDamage(m); break;
@@ -397,7 +402,9 @@ export class MP {
     const p = this.g.player, c = p.c;
     return { p: A(p.pos), y: r2(c.yaw), pi: r2(c.aimPitch), a: c.currentName, ts: c.current ? r2(c.current.timeScale) : 1, w: c.gunId, f: (p.crouch ? 1 : 0) | (p.aiming ? 2 : 0) | (p.sprint ? 4 : 0) | (c.upperTarget ? 8 : 0) | (p.vehicle && !p.vehTrans ? 16 : 0) };
   }
-  vehicleOf(id) { return this.g.vehicles.list.find(v => v.driver === id && !v.dead) || null; }
+  vehicleOf(id) { return this.g.vehicles.list.find(v => (v.driver === id || v.passenger === id) && !v.dead) || null; }
+  // v1.8: someone's bullet hit a breakable prop
+  applyPropHit(m) { const r = (this.g.world.breakables || [])[m.i | 0]; if (!r || !r.box || !Array.isArray(m.p) || !Array.isArray(m.dr)) return; this.g.destruct.bulletHit(r.box, new THREE.Vector3(+m.p[0] || 0, +m.p[1] || 0, +m.p[2] || 0), new THREE.Vector3(+m.dr[0] || 0, +m.dr[1] || 0, +m.dr[2] || 1).normalize(), Math.min(200, Math.max(0, +m.d || 0))); }
   sendState() { const s = this.stateOfLocal(); s.t = 's'; s.r = Math.round(this.rtt); const vi = this.g.player.vehicle && this.g.vehicles.localInput; if (vi) s.vi = [vi.th, vi.st, vi.hb]; this.net.broadcast(s); }
   hostTick(dt) {
     const t = now(), g = this.g, me = this.me;

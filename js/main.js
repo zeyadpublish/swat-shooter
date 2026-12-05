@@ -21,6 +21,8 @@ import { raycastBoxes } from './physics.js';
 import { CharacterFactory, ENEMY_LOOKS, enemyLook, RIGS } from './character.js';
 import { FX } from './fx.js';
 import { Vehicles } from './vehicle.js';
+import { Destruct } from './destruct.js';
+import { Bombs } from './bombs.js';
 import { Sfx } from './audio.js';
 import { Player, fwdVec, rightVec } from './player.js';
 import { Enemy } from './enemy.js';
@@ -291,7 +293,8 @@ class Game {
     const st = this.settings; st.name = cleanName(st.name) || 'Operator'; migrateSettings(st, saved);
     // first run of v1.6: phones start on the MED preset (old 'mobile' quality), laptops on HIGH; the photo defaults are kept otherwise
     if (fresh && saved.quality) { const m = { low: 'low', mobile: 'med', medium: 'med', high: 'high', ultra: 'ultra' }[saved.quality]; if (m) { Object.assign(st, GFX_PRESETS[m]); st.gPreset = m; } }
-    else if (fresh && MOBILE) { Object.assign(st, GFX_PRESETS.med); st.gPreset = 'med'; }
+    else if (fresh && MOBILE) { const strong = (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 4) >= 8, m = strong ? 'med' : 'low'; Object.assign(st, GFX_PRESETS[m]); st.gPreset = m; st.dynRes = true; } // v1.8: phones start on LOW (MED on 8-core / 8 GB), with dynamic resolution
+    if (fresh || !saved.v18) { st.v18 = 1; if (MOBILE && saved.gPreset === 'med' && !((navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 4) >= 8)) { Object.assign(st, GFX_PRESETS.low); st.gPreset = 'low'; st.dynRes = true; } }
     if (!PRIMARIES.includes(st.primary)) st.primary = 'm4a1'; if (!SECONDARIES.includes(st.secondary) || st.secondary === st.primary) st.secondary = 'pistol';
     if (!localStorage.getItem('swat-settings')) localStorage.setItem('swat-settings', JSON.stringify(st));
     if (params.get('quality')) { const q = this.settings.quality = params.get('quality'), m = { low: 'low', mobile: 'low', medium: 'med', high: 'high', ultra: 'ultra' }[q]; if (m) { Object.assign(this.settings, GFX_PRESETS[m]); this.settings.gPreset = m; } }
@@ -303,7 +306,7 @@ class Game {
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, this.lite ? 320 : 600);
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, this.lite ? 240 : 600);
     this.clock = new THREE.Clock(); this.time = 0; this.state = 'loading'; this.shake = 0;
     this.input = { keys: {}, fire: false, aim: false, jumpPressed: false, reloadPressed: false };
     this.sfx = new Sfx(); this.sfx.setVolume(this.settings.vol, this.settings.fxVol, this.settings.uiVol);
@@ -323,7 +326,7 @@ class Game {
     const hdrP = new RGBELoader(mgr).loadAsync(asset('assets/hdr/kloofendal_48d_partly_cloudy_puresky.hdr'));
     const cityLoader = new GLTFLoader(mgr); cityLoader.setMeshoptDecoder(MeshoptDecoder);
     await this.world.loadCity(cityLoader);
-    this.world.build({ lite: this.lite, map: 'city' });
+    this.world.build({ lite: this.lite, lowShadow: this.settings.gPreset === 'low', map: 'city' });
     const [gltf, hdr, gun, rigs] = await Promise.all([gltfP, hdrP, gunP, rigP]);
     // lighting from HDR
     hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -347,7 +350,8 @@ class Game {
     const pc = this.factory.create({ isPlayer: true }); this.scene.add(pc.root);
     this.player = new Player(this, pc);
     this.pickups = new Pickups(this); this.hud.weaponChanged(); this.hud.applyCrosshair();
-    this.vehicles = new Vehicles(this);
+    this.destruct = new Destruct(this); this.destruct.restore();
+    this.vehicles = new Vehicles(this); this.bombs = new Bombs(this);
     this.ui.progress(0.95, 'Preparing the city…');
     this.sfx.onSubtitle = (t) => this.hud.subtitle(t.toUpperCase());
     this.sfx.occluder = (pos) => { const c = this.camera.position, d = pos.clone().sub(c), L = d.length(); if (L < 2 || L > 60) return false; d.divideScalar(L); const h = raycastBoxes(this.world.boxes, c, d, L - 0.8); return !!h; };
@@ -393,7 +397,7 @@ class Game {
     r.toneMapping = s.hdr ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping; r.toneMappingExposure = s.hdr ? 1.0 : 0.9;
   }
   pixelRatio() {
-    const s = this.settings, cap = MOBILE ? 1.5 : s.gPreset === 'ultra' ? 3 : s.gPreset === 'low' ? 1 : 2;
+    const s = this.settings, cap = MOBILE ? (s.gPreset === 'low' ? 1.1 : s.gPreset === 'med' ? 1.35 : 1.5) : s.gPreset === 'ultra' ? 3 : s.gPreset === 'low' ? 1 : 2;
     return Math.max(0.35, Math.min(devicePixelRatio || 1, cap) * (s.renderScale || 1) * (s.dynRes ? (this.dynScale || 1) : 1));
   }
   applyShadows() {
@@ -402,7 +406,7 @@ class Game {
     if (r.shadowMap.enabled !== on) { r.shadowMap.enabled = on; this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
     this.sun.castShadow = on; this.sun.shadow.mapSize.set(size, size); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     r.shadowMap.type = q === 'low' || MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-    r.shadowMap.autoUpdate = true; this.shadowEvery = q === 'realtime' ? 1 : 2;
+    r.shadowMap.autoUpdate = true; this.shadowEvery = q === 'realtime' ? 1 : q === 'low' || MOBILE ? 3 : 2;
   }
   // texture quality = anisotropic filtering level (the texture files are fixed per build)
   applyTextures() {
@@ -474,7 +478,7 @@ class Game {
   // v1.5 maps: rebuild the world for another map (solo, campaign, multiplayer host choice synced to clients)
   setMap(id) {
     id = MAP_BY_ID[id] ? id : 'city'; if (this.world.mapId === id) return false;
-    this.world.build({ lite: this.lite, map: id });
+    this.world.build({ lite: this.lite, lowShadow: this.settings.gPreset === 'low', map: id });
     if (this.vehicles) this.vehicles.setSpawns(this.world.vehicleSpawns);
     this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
     if (this.player && this.state === 'menu') { this.player.reset(this.world.playerSpawn); this.menuPose && this.menuPose(); }
@@ -532,6 +536,9 @@ class Game {
       if (e.code === 'KeyR') this.input.reloadPressed = true;
       if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) this.input.usePressed = true;
       if (e.code === 'KeyH' && !e.repeat) { if (this.player.vehicle) this.sfx.horn(); else this.input.medkitPressed = true; }
+      if (e.code === 'KeyX' && !e.repeat) this.input.seatPressed = true;
+      if (e.code === 'KeyG' && !e.repeat) this.input.grenadePressed = true;
+      if (e.code === 'KeyZ' && !e.repeat) this.input.c4Pressed = true;
       if (e.code === 'KeyV' && !e.repeat && this.player.vehicle) this.driveCamFar = !this.driveCamFar;
       if (e.code === 'KeyC' && !e.repeat) this.player.crouchToggle = !this.player.crouchToggle;
       if (e.code === 'KeyV' && !e.repeat) this.shoulder *= -1;
@@ -727,6 +734,7 @@ class Game {
     const inp = this.mpPaused || (this.mp.active && this.mp.chatOpen) ? { keys: {}, fire: false, aim: false } : this.input;
     this.vehicles.update(dt, inp);
     this.player.update(dt, inp);
+    this.bombs.update(dt, inp); this.destruct.update(dt);
     const mpClient = this.mp.active && !this.mp.isHost;
     if (!mpClient) for (const e of this.enemies) e.update(dt);
     this.pickups.update(dt);
@@ -769,7 +777,7 @@ class Game {
       cam.updateProjectionMatrix(); return;
     }
     if (cam.view && cam.view.enabled) cam.clearViewOffset();
-    if (p.vehicle && !p.dead) { // third-person chase camera around the vehicle (mouse / right thumb orbits, swings back behind when driving)
+    if (p.vehicle && !p.dead && p.seat !== 'p') { // third-person chase camera around the vehicle (mouse / right thumb orbits, swings back behind when driving)
       const v = p.vehicle, pitch = THREE.MathUtils.clamp(p.pitch, -0.7, 0.35), yaw = p.yaw;
       const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
       const pivot = v.pos.clone(); pivot.y += v.h + 0.15;
@@ -782,7 +790,7 @@ class Game {
       cam.rotation.set(pitch - 0.12, yaw, 0, 'YXZ');
       if (this.shake > 0) { cam.rotation.x += (Math.random() - 0.5) * this.shake * 0.004; cam.rotation.y += (Math.random() - 0.5) * this.shake * 0.004; this.shake = Math.max(0, this.shake - dt * 6); }
       const fov = this.settings.fov + Math.min(8, Math.abs(v.speed) * 0.4); cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
-      p.c.root.visible = true; this.aimT = 0; return;
+      p.c.root.visible = !!p.vehTrans; this.aimT = 0; return;
     }
     this.aimT += ((p.aiming && !p.dead ? 1 : 0) - this.aimT) * Math.min(1, dt * 12);
     this.pivotY += (p.eyeHeight - this.pivotY) * Math.min(1, dt * 10);
@@ -795,8 +803,9 @@ class Game {
     if (p.dead) back = 3.5;
     let shoulder = pivot.clone().addScaledVector(right, side); shoulder.y += 0.1;
     const sd = shoulder.clone().sub(pivot); const sl = sd.length(); sd.normalize();
-    const sh = raycastBoxes(this.world.boxes, pivot, sd, sl + 0.2); if (sh) shoulder = pivot.clone().addScaledVector(sd, Math.max(0, sh.t - 0.2));
-    const bh = raycastBoxes(this.world.boxes, shoulder, dir.clone().negate(), back + 0.25);
+    const cb = p.vehicle ? this.world.boxes.filter(b => b.owner !== p.vehicle) : this.world.boxes; // passenger: ignore our own car
+    const sh = raycastBoxes(cb, pivot, sd, sl + 0.2); if (sh) shoulder = pivot.clone().addScaledVector(sd, Math.max(0, sh.t - 0.2));
+    const bh = raycastBoxes(cb, shoulder, dir.clone().negate(), back + 0.25);
     let wantBack = bh ? Math.max(0.3, bh.t - 0.25) : back;
     this.camBack = wantBack < this.camBack ? wantBack : this.camBack + (wantBack - this.camBack) * Math.min(1, dt * 6);
     cam.position.copy(shoulder).addScaledVector(dir, -this.camBack);
@@ -813,7 +822,12 @@ class Game {
   }
   // test helpers (headless verification)
   sim(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) { if (this.state === 'playing' || this.state === 'gameover') this.updateGame(dt); this.updateCamera(dt); this.fx.update(dt); if (this.state === 'playing') this.hud.update(dt); } }
-  renderOnce() { this.updateCamera(0.016); this.sfx.listener(this.camera); if (this.state === 'playing' || this.state === 'paused') this.hud.update(0.001); this.composer.render(0.016); }
+  // v1.8: LOW (no AO / bloom / AA / blur, no menu DOF) renders straight to the canvas: no half-float target, no output pass
+  renderFrame(dt) {
+    const s = this.settings, post = s.ao || s.bloom || s.motionBlur || (s.aa && s.aa !== 'off') || (this.dof && this.dof.enabled);
+    if (post) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+  }
+  renderOnce() { this.updateCamera(0.016); this.sfx.listener(this.camera); if (this.state === 'playing' || this.state === 'paused') this.hud.update(0.001); this.renderFrame(0.016); }
   frame() {
     const cap = this.settings.fpsCap, now = performance.now();
     if (cap !== 'max' && !this.testMode) { const iv = 1000 / +cap; if (now - (this.lastFrame || 0) < iv - 2) return; this.lastFrame = now; }
@@ -840,8 +854,12 @@ class Game {
       if (on) { const u = this.dof.uniforms; u.aspect.value = innerWidth / innerHeight; u.px.value.set(1 / innerWidth, 1 / innerHeight); u.focus.value.set(innerWidth > innerHeight * 1.15 ? 0.67 : 0.5, 0.48); }
     }
     this.frameN = (this.frameN || 0) + 1;
-    this.renderer.shadowMap.autoUpdate = (this.shadowEvery || 1) === 1 || this.frameN % 2 === 0 || this.state !== 'playing';
-    if (render && !this.ui.renderPreview(dt)) this.composer.render(dt);
+    // v1.8 distance culling of instanced cells (phones / LOW): far cells are hidden in the fog instead of drawn
+    if (this.frameN % 8 === 0 && (this.lite || this.settings.gPreset === 'low')) { const cp = this.camera.position, D = this.settings.gPreset === 'low' ? 105 : 150;
+      for (const o of this.world.group.children) { if (o.isInstancedMesh && o.boundingSphere) { const b = o.boundingSphere; o.visible = b.center.distanceTo(cp) - b.radius < D; }
+        else if (o.userData.merged) { const b = o.geometry.boundingSphere; o.visible = b.center.distanceTo(cp) - b.radius < D; } } }
+    this.renderer.shadowMap.autoUpdate = (this.shadowEvery || 1) === 1 || this.frameN % this.shadowEvery === 0 || this.state !== 'playing';
+    if (render && !this.ui.renderPreview(dt)) this.renderFrame(dt);
     // fps
     this.fpsAcc.push(dt); if (this.fpsAcc.length > 30) this.fpsAcc.shift();
     const S = this.settings, f = 1 / (this.fpsAcc.reduce((a, b) => a + b, 0) / this.fpsAcc.length);

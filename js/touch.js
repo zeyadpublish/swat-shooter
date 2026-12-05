@@ -65,12 +65,19 @@ export class TouchControls {
     tFire: { x: 0.845, y: 0.70, d: 0.20 }, tCrouch: { x: 0.95, y: 0.86, d: 0.12 }, tReload: { x: 0.95, y: 0.50, d: 0.12 },
     tAim: { x: 0.70, y: 0.80, d: 0.12 }, tUse: { x: 0.72, y: 0.48, d: 0.13 }, tPause: { x: 0.955, y: 0.10, d: 0.10 },
     tScore: { x: 0.955, y: 0.265, d: 0.09 }, tChat: { x: 0.955, y: 0.375, d: 0.09 },
+    // v1.8 bombs + seat switch
+    tNade: { x: 0.605, y: 0.66, d: 0.105 }, tC4: { x: 0.835, y: 0.42, d: 0.095 }, tSeat: { x: 0.60, y: 0.30, d: 0.10 },
+    // v1.8 car controls (reference sheet ref/v18/car-buttons.jpg): steer pair bottom-left, brake + tall gas pedal bottom-right,
+    // EXIT tag top-right of the pedals, speed read-out bottom-centre (d of the gas pedal = its height)
+    tSteerL: { x: 0.098, y: 0.74, d: 0.235 }, tSteerR: { x: 0.227, y: 0.74, d: 0.235 },
+    tBrake: { x: 0.748, y: 0.762, d: 0.29 }, tGas: { x: 0.897, y: 0.73, d: 0.42 }, tExit: { x: 0.79, y: 0.49, d: 0.05 }, carSpd: { x: 0.51, y: 0.885, d: 0.05 },
   }; }
+  static get DRIVE_IDS() { return ['tSteerL', 'tSteerR', 'tBrake', 'tGas', 'tExit', 'carSpd']; }
   placeControls(w = innerWidth, h = innerHeight) {
     const S = Math.min(h, w / 1.7917), st = this.g.settings, left = st.hand === 'left';
     const U = st.ctl || {}, G = st.ctlScale || 1, D = TouchControls.DEFAULTS;
     this.ctl = {};
-    const ids = { ...CTL_IDS, score: 'tScore', chat: 'tChat' };
+    const ids = { ...CTL_IDS, score: 'tScore', chat: 'tChat', nade: 'tNade', c4: 'tC4', seat: 'tSeat' }; for (const id of TouchControls.DRIVE_IDS) ids[id] = id;
     for (const [k, id] of Object.entries(ids)) {
       const el = $(id); if (!el) continue;
       const d = D[id], u = U[id] || {}, c = CTL[k];
@@ -80,7 +87,9 @@ export class TouchControls {
       let cx = fx * w; if (left && (mirrored === fixed)) cx = (1 - fx) * w;
       const cy = fy * h;
       this.ctl[id] = { cx: left && mirrored ? w - cx : cx, cy, R };
-      if (!c) { el.style.width = el.style.height = 2 * R + 'px'; el.style.left = cx - R + 'px'; el.style.top = cy - R + 'px'; el.style.margin = '0'; continue; }
+      if (id === 'tGas') { const hh = 2 * R, ww = hh * 0.5; el.style.width = ww + 'px'; el.style.height = hh + 'px'; el.style.left = this.ctl[id].cx - ww / 2 + 'px'; el.style.top = cy - R + 'px'; el.style.margin = '0'; el.style.setProperty('--rr', R + 'px'); continue; }
+      if (id === 'tExit' || id === 'carSpd') { el.style.left = this.ctl[id].cx + 'px'; el.style.top = cy + 'px'; el.style.setProperty('--rr', R + 'px'); el.style.margin = '0'; continue; } // centred by CSS translate
+      if (!c) { el.style.width = el.style.height = 2 * R + 'px'; el.style.left = cx - R + 'px'; el.style.top = cy - R + 'px'; el.style.margin = '0'; el.style.setProperty('--rr', R + 'px'); continue; }
       const sc = R / c.r, ew = c.w * sc, eh = c.h * sc;
       el.classList.add('refctl'); el.style.width = ew + 'px'; el.style.height = eh + 'px';
       if (id === 'joybase') { el.style.margin = `${-c.oy * sc}px 0 0 ${-c.ox * sc}px`; this.joyRest = { x: cx, y: cy }; this.joyR = R * 0.42;
@@ -127,6 +136,10 @@ export class TouchControls {
     // tap the ammo panel to reload
     btn($('tSwap'), () => this.g.player.cycle(1));
     btn($('tUse'), () => { this.inp.usePressed = true; });
+    btn($('tExit'), () => { this.inp.usePressed = true; });
+    btn($('tSeat'), () => { this.inp.seatPressed = true; });
+    btn($('tNade'), () => { this.inp.grenadePressed = true; });
+    btn($('tC4'), () => { this.inp.c4Pressed = true; });
     // driving pad (shown instead of the joystick while driving): steer left / right, gas, brake-reverse, horn, camera
     this.inp.drive = { l: false, r: false, gas: false, brake: false };
     for (const [id, key] of [['tSteerL', 'l'], ['tSteerR', 'r'], ['tGas', 'gas'], ['tBrake', 'brake']]) btn($(id), () => { this.inp.drive[key] = true; }, () => { this.inp.drive[key] = false; });

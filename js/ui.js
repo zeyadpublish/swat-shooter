@@ -109,15 +109,17 @@ export class UI {
     document.body.classList.add('editing'); $('layouted').classList.remove('hidden'); $('settings').classList.add('hidden');
     $('hud').classList.remove('hidden');
     const D = g.touch.constructor.DEFAULTS;
-    const ids = ['joybase', 'tSprint', 'tMed', 'tUse', 'tAim', 'tPause', 'tReload', 'tFire', 'tCrouch'];
-    const els = ids.map(id => $(id)).filter(Boolean);
+    const FOOT = ['joybase', 'tSprint', 'tMed', 'tUse', 'tAim', 'tPause', 'tReload', 'tFire', 'tCrouch', 'tNade', 'tC4'], CAR = ['tSteerL', 'tSteerR', 'tBrake', 'tGas', 'tExit', 'carSpd', 'tSeat'];
+    let els = FOOT.map(id => $(id)).filter(Boolean); document.body.classList.remove('editcar');
+    $('leMode').textContent = 'CAR CONTROLS';
+    $('leMode').onclick = () => { const car = document.body.classList.toggle('editcar'); $('leMode').textContent = car ? 'ON-FOOT CONTROLS' : 'CAR CONTROLS'; els.forEach(b => b.classList.remove('sel')); sel = null; els = (car ? CAR : FOOT).map(id => $(id)).filter(Boolean); $('leName').textContent = 'TAP A CONTROL'; };
     let sel = null, drag = null;
     const W = () => innerWidth, H = () => innerHeight, left = () => s.hand === 'left';
     const apply = () => { s.ctl = work; s.ctlScale = gscale; g.touch.placeControls(); };
     const cur = (id) => { const d = D[id], u = work[id] || {}; return { x: u.x ?? d.x, y: u.y ?? d.y, s: u.s || 1 }; };
     const select = (el) => { sel = el; els.forEach(b => b.classList.toggle('sel', b === el)); $('leSize').value = cur(el.id).s; $('leName').textContent = (el.dataset.label || 'JOYSTICK'); };
     const down = (e) => {
-      const el = e.target.closest && e.target.closest('.refctl'); if (!el || !els.includes(el)) return;
+      const el = e.target.closest && e.target.closest('.refctl, .dv, .bombbtn, #tSeat'); if (!el || !els.includes(el)) return;
       e.preventDefault(); e.stopPropagation(); select(el);
       work[el.id] = cur(el.id);
       drag = { id: e.pointerId, el, sx: e.clientX, sy: e.clientY, ox: work[el.id].x, oy: work[el.id].y };
@@ -137,7 +139,7 @@ export class UI {
     $('leAll').oninput = () => { gscale = parseFloat($('leAll').value); apply(); };
     const finish = (keep) => {
       root.removeEventListener('pointerdown', down, true); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
-      els.forEach(b => b.classList.remove('sel'));
+      els.forEach(b => b.classList.remove('sel')); document.body.classList.remove('editcar');
       if (keep) { s.ctl = work; s.ctlScale = gscale; localStorage.setItem('swat-settings', JSON.stringify(s)); g.settingsUI && g.settingsUI.onLayoutSaved(); }
       else { s.ctl = saved.ctl; s.ctlScale = saved.ctlScale; }
       g.touch.placeControls(); document.body.classList.remove('editing'); $('layouted').classList.add('hidden');

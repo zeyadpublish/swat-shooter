@@ -56,10 +56,13 @@ export class Player {
   update(dt, inp) {
     const g = this.g, k = inp.keys;
     if (this.dead) { this.deadTime += dt; this.c.update(dt); return; }
-    if (this.vehicle || this.vehTrans) { this.moving = false; this.sprint = false; this.aiming = false; this.crouch = false; inp.reloadPressed = false; if (this.vehicle && !this.vehTrans) g.vehicles.poseDriver(this.c, this.vehicle); this.c.update(dt); return; } // driving / climbing in or out: Vehicles moves us
+    const pass = !!this.vehicle && this.seat === 'p' && !this.vehTrans; // v1.8 passenger: seated, aims and shoots out of the window
+    if (!pass && (this.vehicle || this.vehTrans)) { this.moving = false; this.sprint = false; this.aiming = false; this.crouch = false; inp.reloadPressed = false; if (this.vehicle && !this.vehTrans) g.vehicles.poseDriver(this.c, this.vehicle); this.c.update(dt); return; } // driving / climbing in or out: Vehicles moves us
+    let f = 0, s = 0, gait = 'crouch'; // v1.8 fix: declared outside the !pass block (the animation code below reads them)
+    if (pass) this.passengerStep(dt, inp); else {
     // ---- input
-    let f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-    let s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+    f = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+    s = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
     let slow = false;
     // analog touch joystick: small push = walk, push far = run
     const j = inp.joy;
@@ -76,7 +79,7 @@ export class Player {
     this.wHeld = k.KeyW && !k.KeyS ? (this.wHeld || 0) + dt : 0;
     const autoRun = as === 'auto' && ((j && j.active && -j.y > 0.93) || this.wHeld > 1.2);
     this.sprint = !!(k.ShiftLeft || k.ShiftRight || inp.sprintToggle || (as !== 'off' && inp.sprintLock) || autoRun) && this.moving && !slow && !this.aiming && !this.crouch && !inp.fire;
-    const gait = this.crouch ? 'crouch' : (this.aiming || slow) ? 'walk' : this.sprint ? 'sprint' : 'run';
+    gait = this.crouch ? 'crouch' : (this.aiming || slow) ? 'walk' : this.sprint ? 'sprint' : 'run';
     const speed = GAIT_SPEED[gait] * (gait === 'crouch' ? 0.85 : 1) * (0.9 + 0.1 * (this.weapon.mob ?? 1));
     // ---- horizontal movement
     const wish = new THREE.Vector3();
@@ -113,9 +116,10 @@ export class Player {
       }
     }
     this.landTimer = Math.max(0, this.landTimer - dt);
+    } // !pass
     // ---- body orientation
     this.fireRecent = Math.max(0, this.fireRecent - dt);
-    const wantFace = this.moving || this.aiming || this.fireRecent > 0 || !this.grounded;
+    const wantFace = pass || this.moving || this.aiming || this.fireRecent > 0 || !this.grounded;
     const d = angDiff(this.yaw, this.c.yaw);
     if (this.turning) {
       this.turning.t -= dt;
@@ -130,7 +134,8 @@ export class Player {
       this.c.play(name, { fade: 0.15, once: true }); this.turning = { dir, t: this.c.f.clips[name].duration - 0.02 };
     }
     // ---- animation state
-    if (this.grounded && !this.turning && !(this.landTimer > 0 && (!this.moving || this.landTimer > 0.3))) {
+    if (pass) this.c.play(this.aiming || this.fireRecent > 0 || this.reloading > 0 ? 'idle crouching aiming' : 'idle crouching', { fade: 0.25 });
+    else if (this.grounded && !this.turning && !(this.landTimer > 0 && (!this.moving || this.landTimer > 0.3))) {
       if (this.moving) {
         const fl = new THREE.Vector3(this.vel.x, 0, this.vel.z);
         const lf = fl.dot(fwdVec(this.c.yaw)), ls = fl.dot(rightVec(this.c.yaw));
@@ -190,7 +195,7 @@ export class Player {
     const rec = Math.min(this.recoil, dt * 0.35); this.pitch -= rec; this.recoil -= rec;
     // regen
     if (g.time - this.lastHurt > 5 && this.health < 100) this.health = Math.min(100, this.health + 14 * dt);
-    this.c.root.position.copy(this.pos);
+    this.c.root.position.copy(pass ? this.vehicle.passengerSeat() : this.pos);
     // support hand leaves the handguard for reloads, weapon swaps and medkits
     const rt = this.reloading > 0 ? (W.reload - this.reloading) / W.reload : -1;
     this.c.ikTarget = (rt > 0.08 && rt < 0.9) || this.switching || this.healT > 0 ? 0 : 1;
@@ -208,6 +213,14 @@ export class Player {
     }
     if (this.healT > 0) { const k = Math.min(1, (HEAL_TIME - this.healT) * 5, this.healT * 5); q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9 * k, 0, 0.3 * k))); this.c.gun.position.y -= 0.12 * k / this.c.gunS; }
     if (this.pumpT > 0) { this.pumpT -= dt; const k = Math.sin(Math.max(0, 1 - this.pumpT / 0.45) * Math.PI); q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18 * k, 0, 0))); }
+  }
+  // passenger: no walking; the look direction is limited to an arc out of the passenger window (±105° around the side)
+  passengerStep(dt, inp) {
+    const v = this.vehicle; this.moving = false; this.sprint = false; this.crouch = true; this.grounded = true; this.turning = null; this.landTimer = 0;
+    inp.jumpPressed = false; if (inp.medkitPressed) { inp.medkitPressed = false; this.useMedkit(); }
+    this.aiming = !!inp.aim; const c0 = v.yaw + Math.PI / 2, lim = 1.83; const d = angDiff(this.yaw, c0);
+    if (d > lim) this.yaw = c0 + lim; else if (d < -lim) this.yaw = c0 - lim;
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.6, 0.5);
   }
   get medkits() { return prog().medkits | 0; }
   useMedkit() {
@@ -234,7 +247,8 @@ export class Player {
     const origin = cam.position.clone();
     const tStart = Math.max(0, this.pos.clone().add(new THREE.Vector3(0, this.eyeHeight, 0)).sub(origin).dot(dir));
     const o = origin.clone().addScaledVector(dir, tStart);
-    const wh = raycastBoxes(g.world.boxes, o, dir, 300);
+    const B = this.vehicle ? g.world.boxes.filter(b => b.owner !== this.vehicle) : g.world.boxes; // passenger fires through his own window
+    const wh = raycastBoxes(B, o, dir, 300);
     let best = wh ? wh.t : 300, hitEnemy = null, part = null;
     const targets = g.mp && g.mp.active ? g.mp.targets() : g.enemies;
     for (const e of targets) {
@@ -252,11 +266,11 @@ export class Player {
     const muzzle = this.c.muzzle.getWorldPosition(new THREE.Vector3());
     // is the line from the muzzle to the aim point blocked (e.g. firing around cover)?
     const md = point.clone().sub(muzzle); const ml = md.length(); md.normalize();
-    const mb = raycastBoxes(g.world.boxes, muzzle, md, Math.max(0, ml - 0.05));
+    const mb = raycastBoxes(B, muzzle, md, Math.max(0, ml - 0.05));
     let normal = wh && !hitEnemy ? wh.normal : null, kind = wh ? wh.box.mat : 'concrete';
     if (mb) { point = mb.point; normal = mb.normal; kind = mb.box.mat; hitEnemy = null; }
     const box = mb ? mb.box : (!hitEnemy && wh) ? wh.box : null;
-    return { point, normal, kind, enemy: hitEnemy, part, dist: tStart + best, muzzle, md, o, owner: box && box.owner };
+    return { point, normal, kind, enemy: hitEnemy, part, dist: tStart + best, muzzle, md, o, owner: box && box.owner, box };
   }
   shoot() {
     const g = this.g, cam = g.camera, W = this.weapon;
@@ -279,10 +293,13 @@ export class Player {
         if (k < 3 || W.pellets === 1) g.fx.blood(r.point, dir);
       } else if (r.normal) {
         if (k < 5) { g.fx.impact(r.point, r.normal, r.kind); if (k === 0) g.sfx.impact(r.point, r.kind); }
-        if (r.owner && r.owner.damage) { // armoured vehicle: chip damage
+        if (r.owner && r.owner.damage) { // vehicle: chip damage + a dent where it hit
           const d = W.dmg * 0.6 * falloff(W, r.dist);
-          if (g.mp && g.mp.active && !g.mp.isHost) g.mp.net.broadcast({ t: 'vd', v: r.owner.idx, d: Math.round(d) });
-          else r.owner.damage(d, g.mp && g.mp.active ? g.mp.myId : 'local');
+          if (g.mp && g.mp.active && !g.mp.isHost) { g.mp.net.broadcast({ t: 'vd', v: r.owner.idx, d: Math.round(d) }); r.owner.dent(r.point, d * 0.25); }
+          else r.owner.damage(d, g.mp && g.mp.active ? g.mp.myId : 'local', r.point);
+        } else if (r.box && r.box.brk && g.destruct) { // v1.8 breakable props
+          const d = W.dmg * falloff(W, r.dist); g.destruct.bulletHit(r.box, r.point, dir, d);
+          if (g.mp && g.mp.active) g.mp.net.broadcast({ t: 'pb', i: g.world.breakables.indexOf(r.box.brk), d: Math.round(d), p: [r.point.x, r.point.y, r.point.z].map(x => Math.round(x * 100) / 100), dr: [dir.x, dir.y, dir.z].map(x => Math.round(x * 100) / 100) });
         }
       }
     }

@@ -90,9 +90,12 @@ function palms(W, list) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
   list.forEach(([x, z, r = 0, sc = 1, collide = true], i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r); s.setScalar(sc); m.compose(V(x, z), q, s); a.setMatrixAt(i, m); b.setMatrixAt(i, m);
-    if (collide) collider(W, x - 0.3, 0, z - 0.3, x + 0.3, 7 * sc, z + 0.3, 'wood');
+    let box = null; if (collide) { collider(W, x - 0.3, 0, z - 0.3, x + 0.3, 7 * sc, z + 0.3, 'wood'); box = W.boxes[W.boxes.length - 1]; }
+    // v1.8: palms topple (both instanced parts move together)
+    W.addBrk({ cls: 'palm', refs: [{ im: a, li: i, base: m.clone() }, { im: b, li: i, base: m.clone() }], box, x, y: 0, z, rot: r, hw: 0.3, hd: 0.3, h: 7 * sc, kind: 'wood' });
   });
-  for (const im of [a, b]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); W.group.add(im); }
+  for (const im of [a, b]) { im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
+  for (const im of [a, b]) { im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); im.boundingSphere.radius += 8; W.group.add(im); }
 }
 
 // =============================================================== DESERT TOWN
@@ -134,7 +137,9 @@ export function buildDesert(W) {
   // ---- market stall: posts, counter, canvas awning, goods
   const cloth = [0xb33a2a, 0x2f5f8a, 0xd8a32a, 0x3e6b45, 0xe6e0d0].map(c => flat(c, { side: THREE.DoubleSide, r: 1 }));
   const goods = [flat(0xc0752a), flat(0x9b3a2e), flat(0xd8c070), flat(0x6a8a3a)];
-  const stall = (x, z, rotZ, k) => {
+  const stall = (x, z, rotZ, k) => { const M0 = M; { const M = new Merge(W), n0 = W.meshes.length, b0 = W.boxes.length; stall0(M, x, z, rotZ, k); M.flush();
+    const meshes = W.meshes.slice(n0); W.addBrk({ cls: 'stall', meshes, box: W.boxes[b0] || null, x, y: 0, z, rot: 0, hw: rotZ ? 1.1 : 1.6, hd: rotZ ? 1.6 : 1.1, h: 2.6, kind: 'wood' }); } };
+  const stall0 = (M, x, z, rotZ, k) => {
     const w = 3.2, d = 2.2, hw = rotZ ? d / 2 : w / 2, hd = rotZ ? w / 2 : d / 2;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) M.box(woodDk, x + sx * hw - 0.06, 0, z + sz * hd - 0.06, x + sx * hw + 0.06, 2.5, z + sz * hd + 0.06, { collide: false });
     M.box(wood, x - hw + 0.15, 0, z - hd + 0.15, x + hw - 0.15, 0.95, z + (rotZ ? hd - 0.15 : -hd + 0.9), { tile: 1.5, kind: 'wood' });
@@ -178,7 +183,7 @@ export function buildDesert(W) {
   // cover: sandbags, burnt-out cars, crates, barrels, jersey barriers, tyres
   const sb = (x, z, r, small) => W.prop(small ? 'sack_trench_small' : 'sack_trench', '.', x, z, r, { kind: 'sand' });
   sb(-3.4, -12, 0); sb(3.4, 12.5, Math.PI); sb(12.5, 3.2, Math.PI / 2); sb(-12.5, -3.2, -Math.PI / 2); sb(24, 6, 0, true); sb(-24, 4.5, 0, true); sb(4.2, -26, Math.PI / 2, true); sb(-6, 26, Math.PI / 2, true); sb(36, 0, Math.PI / 2, true);
-  const wreck = (x, z, r) => W.prop('broken_car', '.', x, z, r, { kind: 'metal' });
+  const wreck = (x, z, r) => W.prop('sedan_burnt', '.', x, z, r, { kind: 'metal' });
   wreck(-2.6, -20, 0.4); wreck(3, 20, -0.6); wreck(20, -2.6, 1.8); wreck(-36, 2.5, 1.3); wreck(30, 38, 0.2);
   W.jersey(-8, 7, true, 0); W.jersey(8, -7, true, 0); W.jersey(30, 5, false, 0);
   W.crate(-10, -24, 1.2); W.crate(-10, -25.3, 1.1, 0, 0.3); W.crate(-9.9, -24.6, 1.0, 1.2, 0.5); W.crate(6, -14, 1.1, 0, 0.2); W.crate(-6, 15, 1.2); W.crate(38, -4, 1.2, 0, 0.2); W.crate(-40, -6, 1.1); W.crate(-26, 40, 1.2, 0, 0.4); W.crate(22, 40, 1.1);
@@ -195,7 +200,7 @@ export function buildDesert(W) {
   W.medkitSpots = [V(-20, -27), V(18, -26), V(20, 21), V(-20, 4), V(36, 4)];
   W.enemySpawns = [[-40, -40], [-20, -42], [0, -42], [24, -40], [42, -30], [42, -6], [42, 6], [42, 28], [24, 42], [0, 42], [-22, 42], [-42, 26], [-42, 4], [-42, -16], [-6, -30]].map(([x, z]) => V(x, z));
   W.teamSpawns = [[[-40, -40], [-20, -42], [0, -42], [24, -40], [-6, -30], [-42, -16]], [[24, 42], [0, 42], [-22, 42], [42, 28], [-42, 26], [42, 6]]];
-  W.vehicleSpawns = [[-4.5, 22, Math.PI], [30, 2.5, -Math.PI / 2]];
+  W.vehicleSpawns = [[-4.5, 22, Math.PI], [30, 2.5, -Math.PI / 2]]; W.vehicleKits = ['police_car', 'suv_tan'];
   W.points = { extract: V(-29, 36), defend: V(-21, -7.5), hvt: V(-28, -27), hvtGuard: [[-28, -24], [-20, -30], [-24, -16]] };
 }
 
@@ -268,10 +273,11 @@ export function buildBase(W) {
   W.container(-34, -14, false, 0x9b3a2e, Y); W.container(-16, -12, true, 0x55603a, Y);
   W.crate(-20, -4, 1.2); W.crate(-20, -5.3, 1.1, 0, 0.3); W.crate(-20.1, -4.6, 1.0, 1.2, 0.2); W.crate(-40, 10, 1.2); W.crate(-41.3, 10, 1.1); W.crate(-12, 10, 1.2, 0, 0.4);
   // ---- motor pool (east): parked armoured vehicles (props) + fuel tanks
-  W.prop('truck_armored', '.', 40, 8, Math.PI, { kind: 'metal' }); W.prop('pickup_armored', '.', 34, 10, Math.PI + 0.1, { kind: 'metal' });
-  if (!lite) W.prop('truck_armored', '.', -25, -34, Math.PI / 2, { kind: 'metal' }); // inside the west hangar
-  W.prop('pickup_armored', '.', 25, -33, -Math.PI / 2 + 0.2, { kind: 'metal' });
-  for (const [x, z] of [[-4, -38], [4, -38]]) { const g = new THREE.CylinderGeometry(1.5, 1.5, 6, 18); g.rotateZ(Math.PI / 2); g.translate(x, 1.7, z); M.add(W.pbr('rusty_metal_02', { color: 0xd8d4c8 }), g); collider(W, x - 3, 0, z - 1.5, x + 3, 3.2, z + 1.5, 'metal'); }
+  W.prop('suv_olive', '.', 40, 8, Math.PI, { kind: 'metal' }); W.prop('suv_olive', '.', 36.5, 10, Math.PI + 0.1, { kind: 'metal' });
+  if (!lite) W.prop('suv_burnt', '.', -25, -34, Math.PI / 2, { kind: 'metal' }); // inside the west hangar
+  W.prop('suv_olive', '.', 25, -33, -Math.PI / 2 + 0.2, { kind: 'metal' });
+  for (const [x, z] of [[-4, -38], [4, -38]]) { const g = new THREE.CylinderGeometry(1.5, 1.5, 6, 18); g.rotateZ(Math.PI / 2); g.translate(x, 1.7, z); const tm = new THREE.Mesh(g, W.pbr('rusty_metal_02', { color: 0xd8d4c8 }).clone()); tm.castShadow = tm.receiveShadow = true; W.group.add(tm); collider(W, x - 3, 0, z - 1.5, x + 3, 3.2, z + 1.5, 'metal');
+    W.addBrk({ cls: 'tank', explosive: true, meshes: [tm], box: W.boxes[W.boxes.length - 1], x, y: 0, z, rot: 0, hw: 3, hd: 1.5, h: 3.2, kind: 'metal' }); } // v1.8: fuel tanks explode
   // ---- defensive positions
   const sb = (x, z, r, small) => W.prop(small ? 'sack_trench_small' : 'sack_trench', '.', x, z, r, { kind: 'sand' });
   sb(-4, -14, 0); sb(4, 14, Math.PI); sb(14, -4, Math.PI / 2); sb(-14, 4, -Math.PI / 2); sb(-8, 40, 0, true); sb(8, 40, 0, true); sb(0, -18, 0, true); sb(-36, 32, Math.PI / 2, true); sb(10, 30, Math.PI / 2, true);
@@ -290,6 +296,6 @@ export function buildBase(W) {
   W.medkitSpots = [V(-25, -30), V(25, -30), V(-30, 20), V(26, 20), V(0, 26)];
   W.enemySpawns = [[-42, -30], [-42, -14], [-43.5, 12], [-42, 30], [-26, 42], [-14, 42], [14, 42], [26, 42], [42, 30], [42, 0], [42, -24], [0, -42], [-10, -30], [10, -18]].map(([x, z]) => V(x, z));
   W.teamSpawns = [[[-25, -30], [25, -30], [0, -42], [-10, -30], [-42, -14], [42, -24]], [[-26, 42], [-14, 42], [14, 42], [26, 42], [-42, 30], [42, 30]]];
-  W.vehicleSpawns = [[26, -4, -Math.PI / 2], [34, 0, -Math.PI / 2]];
+  W.vehicleSpawns = [[26, -4, -Math.PI / 2], [34, 0, -Math.PI / 2]]; W.vehicleKits = ['suv_olive', 'suv_olive'];
   W.points = { extract: V(0, 32), defend: V(0, 32), hvt: V(-25, -30), hvtGuard: [[-30, -34], [-20, -28], [-25, -22]] };
 }
