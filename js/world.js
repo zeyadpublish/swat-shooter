@@ -274,7 +274,7 @@ export class World {
     const crown = this.trim(K, 'crown_standard_standard_01');
     for (const f of faces) {
       q.setFromAxisAngle(up, f.rot);
-      for (let fl = 0; fl < (this.lowShadow ? 1 : floors); fl++) { // v1.8 LOW: only the street-level floor is modelled, the floors above are a textured shell
+      for (let fl = 0; fl < Math.min(floors, this.floorCap); fl++) { // v1.8 LOW: only the street-level floor is modelled, the floors above are a textured shell
         let u = 0;
         while (u < f.len - 0.01) {
           let name = fl === 0 ? ground[(rnd() * ground.length) | 0] : upper[fl % 2];
@@ -288,15 +288,15 @@ export class World {
       }
       if (crown && !this.lowShadow) for (let u2 = 0; u2 < f.len - 0.01; u2 += 3) { const p = f.at(u2); p.y = H; this.placeNodes(crown.nodes, crown.origin, new THREE.Matrix4().compose(p, q, one), { noShadow: true }); }
     }
-    if (this.lowShadow && floors > 1) { const w = x1 - x0, d = z1 - z0, Hs = H - 3, g = new THREE.BoxGeometry(w + 0.1, Hs, d + 0.1); const uv = g.attributes.uv;
+    if (floors > this.floorCap) { const C3 = this.floorCap * 3, w = x1 - x0, d = z1 - z0, Hs = H - C3, g = new THREE.BoxGeometry(w + 0.1, Hs, d + 0.1); const uv = g.attributes.uv;
       const dims = [[d, Hs], [d, Hs], [w, d], [w, d], [w, Hs], [w, Hs]]; for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 3, uv.getY(i) * dims[f][1] / 3); }
-      const m = new THREE.Mesh(g, this.farMat(kit, seed)); m.position.set((x0 + x1) / 2, 3 + Hs / 2, (z0 + z1) / 2); m.receiveShadow = true; this.group.add(m); }
+      const m = new THREE.Mesh(g, this.farMat(kit, seed)); m.position.set((x0 + x1) / 2, C3 + Hs / 2, (z0 + z1) / 2); m.receiveShadow = true; this.group.add(m); }
     // corner piers
     const pier = this.kits[K].getObjectByName(kit === 'apt' ? 'wall_pier_corner_01' : 'wall_pier_corner_01');
     if (pier) {
       const pb = new THREE.Box3().setFromObject(pier); const pc = pb.getCenter(new THREE.Vector3());
       const po = new THREE.Matrix4().makeTranslation(pc.x, pb.min.y, pc.z);
-      for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) for (let fl = 0; fl < (this.lowShadow ? 1 : floors); fl++) this.placeNodes([pier], po, new THREE.Matrix4().makeTranslation(cx, fl * 3, cz));
+      for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) for (let fl = 0; fl < Math.min(floors, this.floorCap); fl++) this.placeNodes([pier], po, new THREE.Matrix4().makeTranslation(cx, fl * 3, cz));
     }
     // interior blocker (dark rooms behind the glass) + roof
     const inner = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.7, H - 0.05, z1 - z0 - 0.7), this.interiorMat || (this.interiorMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 1 })));
@@ -339,7 +339,7 @@ export class World {
     this.boxes = []; this.meshes = []; this.buildings = []; this.breakables = []; this.floorRects = []; this.carN = 0; this.inst = new Map();
   }
   build(opts = {}) {
-    this.lite = !!opts.lite; this.lowShadow = !!opts.lowShadow; const map = opts.map || 'city';
+    this.lite = !!opts.lite; this.lowShadow = !!opts.lowShadow; this.floorCap = this.lowShadow ? 1 : (opts.floorCap || 99); /* v1.8.1: phones on HIGH / ULTRA model 2 / 3 floors, the rest is the textured shell */ const map = opts.map || 'city';
     this.clear(); this.mapId = map;
     this.env = { sun: 0xfff0dc, sunI: 3.2, fogD: 0.0065, fogTint: null, hemiSky: 0xbcd0e6, hemiGround: 0x3a332c, hemiI: 0.35, envI: 0.75, bgI: 0.9, exposure: null, minimap: { bg: '#2b3036', roads: true, hi: '#8b9097', lo: '#626870' } };
     if (map === 'desert') buildDesert(this); else if (map === 'base') buildBase(this); else this.buildCity();

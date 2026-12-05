@@ -1472,3 +1472,9 @@ body.mobile #hud .bombhud { display: none; }
 body.mobile.driving #healthbox { display: none !important; } /* the car HUD owns the bottom centre (car health stays in the top bar) */
 #drivepad .tb.gas { padding-top: 0 !important; justify-content: center !important; }
 #drivepad .tb.gas b { position: absolute; top: 24%; left: 0; right: 0; text-align: center; display: block !important; color: #f4f4f4; z-index: 2; }
+
+/* v1.8.1 restart note in the graphics footer */
+#settings.s16 .snote { flex: 1 1 auto; color: #ffd21c; font-size: 14px; line-height: 1.2; } #settings.s16 .snote[hidden] { display: none; }
+#settings.s16 .snote button { margin-left: 6px; background: #ffd21c; color: #111; border: 0; padding: 3px 9px; font-weight: 700; font-size: 13px; }
+#settings.s16 .sfoot #sRend { flex: 0 1 36%; font-size: 12px; line-height: 1.15; } #settings.s16 .snote { font-size: 12px !important; } #settings.s16 .sfoot .fck span { font-size: 12px; }
+#settings.s16 .snote button { white-space: nowrap; }

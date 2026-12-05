@@ -78,7 +78,7 @@ function graphicsTab() {
       <div><span>BLOOM &amp; flare</span>${tg('bloom', 'ico')}</div><div><span>AMBIENT OCCLUSION</span>${tg('ao')}</div>
       <div><span>HDR (HIGH DYNAMIC RANGE)</span>${tg('hdr', 'ico')}</div><div><span>RAY TRACING / REFLECTIONS</span>${tg('rt', 'txt')}</div></div></div>
   </section></div>
-  <div class="sfoot"><span id="sRend">Rendering at — px (Native Scaling)</span><div class="vram"><div><b>VRAM / SYSTEM IMPACT</b><em id="sVram">— GB / 4.0 GB</em></div><i><b id="sVramBar"></b></i></div>
+  <div class="sfoot"><span id="sRend">Rendering at — px (Native Scaling)</span><span id="sNote" class="snote" hidden><b>Detail level changed:</b> restart to load its city + textures <button id="sRestart" type="button">RESTART</button></span><div class="vram"><div><b>VRAM / SYSTEM IMPACT</b><em id="sVram">— GB / 4.0 GB</em></div><i><b id="sVramBar"></b></i></div>
     <label class="fck"><span>SHOW FPS &amp; SYSTEM STATS</span>${ck('fps')}</label></div>`;
 }
 function controlsTab() {
@@ -174,9 +174,11 @@ export class SettingsUI {
   }
   get s() { return this.g.settings; }
   set(k, v, from) {
-    const s = this.s; if (s[k] === v) return; s[k] = v;
+    const s = this.s; if (s[k] === v) return; const t0 = this.g.tier; s[k] = v;
     if (k === 'gPreset' && GFX_PRESETS[v]) Object.assign(s, GFX_PRESETS[v]);
     if (k in GFX_PRESETS.low) { const m = Object.entries(GFX_PRESETS).find(([, p]) => Object.keys(p).every(q => p[q] === s[q])); s.gPreset = m ? m[0] : 'custom'; }
+    // v1.8.1: dynamic resolution is OFF by default on High / Ultra (and on again for Low phones); its floor there is 75 %
+    if ((k === 'gPreset' || k === 'texQ') && this.g.tier !== t0) { const hi = this.g.tier === 'high' || this.g.tier === 'ultra'; if (hi) s.dynRes = false; else if (this.g.tier === 'low' && this.g.mobile) s.dynRes = true; this.g.dynScale = 1; }
     if (k === 'layoutPreset') this.loadLayout(v);
     this.g.saveSettings(); this.g.applySetting(k); this.refresh(from);
   }
@@ -233,7 +235,9 @@ export class SettingsUI {
   stats() {
     const g = this.g, r = g.renderer; if (!r || !$('sRend')) return;
     const w = Math.round(innerWidth * r.getPixelRatio()), h = Math.round(innerHeight * r.getPixelRatio()), s = this.s;
-    $('sRend').textContent = `Rendering at ${w} x ${h} px (${s.dynRes ? 'Dynamic Scaling' : s.renderScale >= 0.999 ? 'Native Scaling' : Math.round(s.renderScale * 100) + '% Scaling'})`;
+    const dyn = s.dynRes ? `Dynamic ${Math.round(g.dynFloor() * 100)}-100%, now ${Math.round((g.dynScale || 1) * 100)}%` : s.renderScale >= 0.999 ? 'Native 100%, dynamic off' : Math.round(s.renderScale * 100) + '% fixed, dynamic off';
+    $('sRend').textContent = `Rendering at ${w}x${h} px · ${dyn} · ${g.tier.toUpperCase()}${g.loadedClass === 'hi' ? ' (HD pack)' : ''}`;
+    const need = g.buildClass() !== g.loadedClass; if ($('sNote')) { $('sNote').hidden = !need; if (need && !this.rb) { this.rb = 1; $('sRestart').onclick = () => { g.saveSettings(); location.reload(); }; } }
     const px = w * h, rts = (2 + (s.bloom ? 1.2 : 0) + (s.ao ? 2 : 0) + (s.motionBlur ? 2 : 0) + (s.aa === 'taa' ? 2 : s.aa === 'fxaa' ? 0.5 : 0)) * px * 8 * (s.aa.startsWith('msaa') ? (s.aa === 'msaa4' ? 2.5 : 1.7) : 1);
     const sh = { off: 0, low: 1024, medium: 2048, high: 4096, realtime: 4096 }[s.shadowQ] ** 2 * 4;
     const tex = { low: 0.55, medium: 0.9, high: 1.4, ultra: 1.9 }[s.texQ] * 1e9 * (g.mobile ? 0.45 : 1);

@@ -2,6 +2,12 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v1.8.1 graphics that really apply
+- Texture quality now decides the detail level (not the device): HIGH / ULTRA load the full-detail city, full props and cars and 2K ground textures; LOW / MED keep the light set. Changing it shows a RESTART note.
+- Dynamic resolution is off on High / Ultra (and never below 75% if you turn it on); the footer shows the real render size.
+- ULTRA/HIGH look: ACES + HDR sky reflections, colour grade, reflective window glass, cracks / dirt / litter / oil / wet-road decals, sharper player-following shadows, GTAO, softer bloom; sun glare only when facing the sun.
+- Fixed the DRAWS counter. The Android app ships an extra HD pack (assets-hq); the Windows app keeps the compact set.
+
 ## v1.8 cars, destruction, performance
 - Performance: decimated city props and facades, props baked per material in 36 m culled cells, no shadows from small props on LOW, phones start on LOW with dynamic resolution (pixel ratio capped at 1.1).
 - Real 3D cars everywhere (CC0 Innerscene police sedan / police SUV, olive and tan SUV variants, painted sedans, burnt wrecks); the menu police car is the real model with flashing lenses.
