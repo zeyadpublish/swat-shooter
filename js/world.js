@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { enterable } from './buildings.js';
 import { buildDesert, buildBase } from './maps.js';
 import { normCar } from './cars.js';
+import { Dress } from './dress.js';
 
 export const ARENA = 46;
 // dequantize (meshopt / KHR_mesh_quantization) attributes so baked geometries share Float32 layouts and can be merged
@@ -14,9 +15,9 @@ function f32(a) { if (a.array instanceof Float32Array && !a.normalized && !a.isI
 function f32geo(g0) { const g = g0.clone(); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } return g; } // v1.8 fix: dequantise BEFORE applyMatrix4 (int16 / int8 normalised meshopt attributes clamp to [-1, 1] when transformed in place)
 // v1.8 breakable classes by kit file
 export function brkClass(f) {
-  if (/street_lamp/.test(f)) return 'pole'; if (/fire_hydrant|metal_trash_can|old_tyre|trashbag/.test(f)) return 'small';
+  if (/street_lamp/.test(f)) return 'pole'; if (/fire_hydrant|metal_trash_can|old_tyre|trashbag|utility_box|portable_generator|propane_tank|wooden_military_crate/.test(f)) return 'small';
   if (/concrete_road_barrier/.test(f)) return 'heavy'; if (/sack_trench/.test(f)) return 'sand';
-  if (/_burnt$/.test(f)) return 'wreck'; if (/^sedan|covered_car|police|suv_/.test(f)) return 'car'; return null;
+  if (/_burnt$/.test(f)) return 'wreck'; if (/^sedan|covered_car|police|suv_|^pickup|^van|^ambulance/.test(f)) return 'car'; return null;
 }
 export const BRK_HP = { pole: 160, small: 40, heavy: 9999, sand: 260, wreck: 9999, car: 380, crate: 45, barrel: 40, container: 9999, stall: 80, palm: 220, tank: 320 };
 
@@ -107,7 +108,7 @@ export class World {
   addBrk(r) { r.hp = BRK_HP[r.cls] ?? 100; r.hp0 = r.hp; r.state = 0; (this.breakables = this.breakables || []).push(r); if (r.box) r.box.brk = r; for (const m of r.meshes || []) { if (this.lowShadow && r.cls !== 'container' && r.cls !== 'tank') m.castShadow = false; m.updateMatrix(); r.m0 = r.m0 || []; r.m0.push(m.matrix.clone()); m.matrixAutoUpdate = false; } return r; }
   // ---------------------------------------------------------------- city assets
   async loadCity(gltfLoader) {
-    const files = ['modular_urban_apartments_facade', 'modular_factory_facade', 'street_lamp_01', 'street_lamp_02', 'fire_hydrant', 'metal_trash_can', 'concrete_road_barrier', 'concrete_road_barrier_02', 'covered_car', 'rollershutter_door', 'exterior_aircon_unit', 'trashbag', 'old_tyre', 'sedan'];
+    const files = ['modular_urban_apartments_facade', 'modular_factory_facade', 'street_lamp_01', 'street_lamp_02', 'fire_hydrant', 'metal_trash_can', 'concrete_road_barrier', 'concrete_road_barrier_02', 'covered_car', 'rollershutter_door', 'exterior_aircon_unit', 'trashbag', 'old_tyre', 'sedan', 'utility_box_01', 'utility_box_02', 'propane_tank', 'portable_generator', 'wooden_military_crate', 'fort_tower'];
     const res = await Promise.all(files.map(f => gltfLoader.loadAsync(asset('assets/city/' + f + '.glb'))));
     this.kits = {}; files.forEach((f, i) => { const sc = res[i].scene; sc.updateMatrixWorld(true); this.kits[f] = sc; });
     // v1.4 CC0 props (Quaternius via Poly Pizza): sandbag trenches, burnt-out car, armoured vehicles
@@ -128,9 +129,18 @@ export class World {
     this.kits.police_car = normCar(pc.scene); this.kits.police_suv = normCar(ps.scene);
     this.kits.suv_olive = normCar(ps.scene.clone(true), { livery: false, lightbar: false, paint: 0x5d6446 });
     this.kits.suv_tan = normCar(ps.scene.clone(true), { livery: false, lightbar: false, paint: 0xb9a27a });
+    // v1.9 more real cars (CC0 Innerscene pickup / van / SUV / box-body ambulance): a cabin is added to the flat-colour models, paint variants per kit
+    const civ = await Promise.all(['pickup', 'van', 'suv_civ', 'ambulance'].map(f => gltfLoader.loadAsync(asset('assets/props/' + f + '.glb'))));
+    const mk = (i, o) => normCar(civ[i].scene.clone(true), o);
+    const PM = { pickup: /^red$/, van: /^white$/, suv_civ: /^green$/ };
+    for (const [c, hex] of [['red', 0x8c1b17], ['blue', 0x1f3d63], ['white', 0xd8d6cf], ['tan', 0xb9a27a], ['olive', 0x5d6446], ['black', 0x1c1d20]]) this.kits['pickup_' + c] = mk(0, { interior: true, paint: hex, paintMat: PM.pickup });
+    for (const [c, hex] of [['white', 0xe2e0da], ['blue', 0x274a73], ['grey', 0x8b9096]]) this.kits['van_' + c] = mk(1, { interior: true, paint: hex, paintMat: /^white$/ });
+    for (const [c, hex] of [['green', 0x1d4a2e], ['silver', 0xa5a9ae], ['black', 0x1b1c1e], ['red', 0x7a1a1a]]) this.kits['suv_civ_' + c] = mk(2, { interior: true, paint: hex, paintMat: PM.suv_civ });
+    this.kits.ambulance = normCar(civ[3].scene, {});
+    this.kits.suv_civ_green.traverse(o => { if (o.isMesh && o.material.name === 'green') { o.material = o.material.clone(); } });
     const burnt = (src) => { const v = src.clone(true); const dark = new Map(); const gl = []; v.traverse(o => { if (o.isMesh && o.userData.glass) gl.push(o); }); gl.forEach(o => o.parent.remove(o)); v.traverse(o => { if (!o.isMesh) return; let m = dark.get(o.material); if (!m) { m = o.material.clone(); m.color = new THREE.Color(0.07, 0.06, 0.055); m.map = null; m.roughness = 1; m.metalness = 0.1; dark.set(o.material, m); } o.material = m; }); v.updateMatrixWorld(true); return v; };
-    this.kits.sedan_burnt = burnt(this.kits.sedan_0); this.kits.suv_burnt = burnt(this.kits.suv_olive);
-    for (const k of ['police_car', 'police_suv', 'suv_olive', 'suv_tan']) this.kits[k].traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+    this.kits.sedan_burnt = burnt(this.kits.sedan_0); this.kits.suv_burnt = burnt(this.kits.suv_olive); this.kits.pickup_burnt = burnt(this.kits.pickup_black); this.kits.van_burnt = burnt(this.kits.van_grey);
+    for (const k of Object.keys(this.kits)) if (/^(police|suv_|pickup|van|ambulance)/.test(k)) this.kits[k].traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
     this.carN = 0;
     this.inst = new Map();
     // v1.5: preload the Desert Town / Military Base texture sets with everything else (no black first frames on a map switch)
@@ -138,8 +148,9 @@ export class World {
   }
   car(x, z, rot, opts = {}) { // alternate realistic sedans and tarp-covered cars
     const k = this.carN++;
-    if (k % 3 === 2) return this.prop('covered_car', '.', x, z, rot, opts);
-    return this.prop('sedan_' + (k % 6), '.', x, z, rot, opts);
+    if (k % 6 === 2) return this.prop('covered_car', '.', x, z, rot, opts);
+    const mix = ['sedan_0', 'pickup_red', 'sedan_1', 'suv_civ_silver', 'sedan_2', 'van_white', 'sedan_3', 'pickup_blue', 'sedan_4', 'suv_civ_green', 'sedan_5', 'suv_civ_black', 'van_blue', 'pickup_white'];
+    return this.prop(mix[k % mix.length], '.', x, z, rot, opts);
   }
   // queue every mesh under `nodes` (relative to `origin` in kit space) for instanced drawing at world matrix M
   // v1.8: a prop / facade module is baked once into one mesh per material (in its origin space): the sedan alone had ~40 parts
@@ -252,7 +263,7 @@ export class World {
   building(x0, z0, x1, z1, floors, kit, seed = 1, collide = true) {
     if (!collide && this.lite) { const H = floors * 3, w = x1 - x0, d = z1 - z0, g = new THREE.BoxGeometry(w, H, d); const uv = g.attributes.uv;
       const dims = [[d, H], [d, H], [w, d], [w, d], [w, H], [w, H]]; for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 3, uv.getY(i) * dims[f][1] / 3); }
-      const m = new THREE.Mesh(g, this.farMat(kit, seed)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; this.group.add(m); this.buildings.push({ x0, z0, x1, z1, H }); return; }
+      const m = new THREE.Mesh(g, this.farMat(kit, seed)); m.position.set((x0 + x1) / 2, H / 2, (z0 + z1) / 2); m.receiveShadow = true; this.group.add(m); this.buildings.push({ x0, z0, x1, z1, H, c: false }); return; }
     let s = seed * 9301 + 49297; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
     const K = kit === 'apt' ? 'modular_urban_apartments_facade' : 'modular_factory_facade';
     const ground = kit === 'apt'
@@ -304,10 +315,10 @@ export class World {
     const roof = this.addBox((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 0.1, 0.3, z1 - z0 - 0.1, this.pbr('concrete_floor_worn_001', { color: 0x9a968e }), { y: H - 0.2, tile: 4, collide: false });
     roof.castShadow = true;
     if (collide) this.boxes.push(new Box(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, H, z1), 'concrete'));
-    this.buildings.push({ x0, z0, x1, z1, H });
+    this.buildings.push({ x0, z0, x1, z1, H, c: collide, kit, floors });
   }
   // generic prop from a kit: select nodes, recentre on footprint, instance + collider
-  prop(file, filter, x, z, rot = 0, { y = 0, collide = true, kind = 'metal', shadow = true, pad = 0 } = {}) {
+  prop(file, filter, x, z, rot = 0, { y = 0, collide = true, kind = 'metal', shadow = true, pad = 0, scale = 1 } = {}) {
     const kit = this.kits[file]; this.propCache = this.propCache || {};
     const key = file + '|' + filter;
     let pc = this.propCache[key];
@@ -319,7 +330,7 @@ export class World {
     }
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot);
     const cls = brkClass(file), refs = cls ? [] : null;
-    this.placeNodes(pc.nodes, pc.origin, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)), { noShadow: !shadow, refs });
+    this.placeNodes(pc.nodes, pc.origin, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(scale, scale, scale)), { noShadow: !shadow, refs });
     let box = null;
     if (collide) {
       const hw = pc.size.x / 2 + pad, hd = pc.size.z / 2 + pad, c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
@@ -412,6 +423,7 @@ export class World {
       if (!this.lite) this.building(-24, s < 0 ? -144 : 120, 24, s < 0 ? -120 : 144, 9, seed++ % 2 ? 'apt' : 'fac', seed, false);
       if (!this.lite) this.building(s < 0 ? -144 : 120, -24, s < 0 ? -120 : 144, 24, 8, seed++ % 2 ? 'apt' : 'fac', seed, false);
     }
+    new Dress(this).city(); // v1.9 fire escapes, awnings, signs, balconies, roof plant, downpipes
     // gap fillers in the ring corners where roads leave
     // ------------- road-end barricades + invisible walls
     for (const s of [-1, 1]) {
@@ -440,7 +452,7 @@ export class World {
     const lot = new THREE.Mesh(new THREE.PlaneGeometry(36, 36).rotateX(-Math.PI / 2), lotMat); lot.position.set(27, 0.152, -27); lot.receiveShadow = true;
     { const u = lot.geometry.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 6, u.getY(i) * 6); } this.group.add(lot);
     for (let i = 0; i < 6; i++) this.stripe(14 + i * 3, -18, 0.12, 5, white), this.stripe(14 + i * 3, -36, 0.12, 5, white);
-    this.car(15.5, -18, 0.05, { y: 0.15 }); this.car(21.5, -18.3, -0.04, { y: 0.15 }); this.car(27.5, -36, 0.03, { y: 0.15 }); this.car(18.5, -36.2, Math.PI + 0.04, { y: 0.15 }); this.car(24.5, -18, Math.PI, { y: 0.15 });
+    this.car(15.5, -18, 0.05, { y: 0.15 }); this.car(21.5, -18.3, -0.04, { y: 0.15 }); this.car(27.5, -36, 0.03, { y: 0.15 }); this.car(18.5, -36.2, Math.PI + 0.04, { y: 0.15 }); this.prop('ambulance', '.', 25.2, -18.6, Math.PI, { y: 0.15, kind: 'metal' });
     for (let k = 0; k < 5; k++) this.prop('concrete_road_barrier_02', '.', 16 + k * 1.6, -27, 0, { y: 0.15, kind: 'concrete' });
     this.prop('concrete_road_barrier_02', '.', 34, -24, Math.PI / 2, { y: 0.15, kind: 'concrete' }); this.prop('concrete_road_barrier_02', '.', 34, -25.6, Math.PI / 2, { y: 0.15, kind: 'concrete' });
     this.container(38, -16, true, 0x2f5f8a, 0.15);

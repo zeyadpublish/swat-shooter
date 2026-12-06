@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Box } from './physics.js';
 import { enterable } from './buildings.js';
+import { Dress } from './dress.js';
 
 export const MAPS = [
   { id: 'city', name: 'URBAN SIEGE', place: 'Downtown crossroads', desc: 'Four city blocks, a parking lot, a container yard and three enterable buildings.' },
@@ -16,7 +17,7 @@ export const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 const V = (x, z, y = 0) => new THREE.Vector3(x, y, z);
 
 // ---------------------------------------------------------------- merged static geometry
-class Merge {
+export class Merge {
   constructor(W) { this.W = W; this.parts = new Map(); }
   add(mat, g, shadow = true) { const k = mat.uuid + (shadow ? 's' : ''); if (!this.parts.has(k)) this.parts.set(k, { mat, shadow, list: [] }); this.parts.get(k).list.push(g); }
   box(mat, x0, y0, z0, x1, y1, z1, { tile = 2, collide = true, kind = 'concrete', shadow = true } = {}) {
@@ -39,8 +40,8 @@ class Merge {
   }
 }
 const collider = (W, x0, y0, z0, x1, y1, z1, kind = 'concrete') => W.boxes.push(new Box(V(x0, z0, y0), V(x1, z1, y1), kind));
-const flat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.9, metalness: o.m ?? 0, side: o.side ?? THREE.FrontSide, ...(o.extra || {}) });
-function canvasTex(w, h, draw, repeat = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
+export const flat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.9, metalness: o.m ?? 0, side: o.side ?? THREE.FrontSide, ...(o.extra || {}) });
+export function canvasTex(w, h, draw, repeat = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
 
 // ground plane with gentle dunes / berms outside the arena (one mesh) + the ground collider
 function ground(W, set, color, tile, dune = 0) {
@@ -100,13 +101,13 @@ function palms(W, list) {
 
 // =============================================================== DESERT TOWN
 export function buildDesert(W) {
-  const lite = W.lite, M = new Merge(W);
+  const lite = W.lite, M = new Merge(W), D = new Dress(W);
   ground(W, 'dense_sand', 0xf0d9b0, 5, 9);
   const road = W.pbr('dry_ground_01', { color: 0xd8c3a0 });
   patch(W, road, 0, 0, 92, 9, 0.01, 5); patch(W, road, 0, 0, 9, 92, 0.012, 5); patch(W, road, -20, -12, 26, 12, 0.014, 5);
   const plaster = (c) => W.pbr('clay_plaster', { color: c, normal: 1.3, env: 1.1 });
   const P = [plaster(0xe8cfa6), plaster(0xd9b98c), plaster(0xf0dcc0), plaster(0xc9a47a)];
-  const dark = flat(0x2a211a), wood = W.pbr('plywood', { color: 0x9a7650 }), woodDk = W.pbr('plywood', { color: 0x6a4c32 });
+  const dark = flat(0x2a211a), trimM = flat(0xf0e4cc, { r: 0.95 }), shutM = [0x2f6a6a, 0x3a5f85, 0x4b6b3a, 0x7a4a2a, 0x8a3a2a].map(c => flat(c, { r: 0.85 })), brass = flat(0xb08a3a, { r: 0.4, m: 0.7 }), ironM = flat(0x1c1c1c, { r: 0.6, m: 0.6 }), wood = W.pbr('plywood', { color: 0x9a7650 }), woodDk = W.pbr('plywood', { color: 0x6a4c32 });
   const sandbag = 0;
   // ---- solid flat-roof mud houses (collider = whole volume) with parapet, door, windows and roof beams
   const house = (x0, z0, x1, z1, h, ci = 0, o = {}) => {
@@ -116,6 +117,7 @@ export function buildDesert(W) {
     M.box(mat, x0, h, z0, x1, h + ph, z0 + pt, { tile: 3, collide: false }); M.box(mat, x0, h, z1 - pt, x1, h + ph, z1, { tile: 3, collide: false });
     M.box(mat, x0, h, z0 + pt, x0 + pt, h + ph, z1 - pt, { tile: 3, collide: false }); M.box(mat, x1 - pt, h, z0 + pt, x1, h + ph, z1 - pt, { tile: 3, collide: false });
     if (o.bare) return;
+    D.desertHouse(x0, z0, x1, z1, h, o, { woodDk, trim: trimM, shutters: shutM, dark, brass, iron: ironM });
     const faces = [['x', z1, 1, x0, x1], ['x', z0, -1, x0, x1], ['z', x1, 1, z0, z1], ['z', x0, -1, z0, z1]];
     faces.forEach(([ax, f, sgn, a0, a1], fi) => {
       const L = a1 - a0, n = Math.max(1, Math.floor(L / 3.2));
@@ -174,6 +176,7 @@ export function buildDesert(W) {
     house(u, s > 0 ? 49 : -49 - d, u + 10, s > 0 ? 49 + d : -49, h, k, { collide: false, bare: true });
     house(s > 0 ? 49 : -49 - d, u, s > 0 ? 49 + d : -49, u + 10, h, k + 1, { collide: false, bare: true });
   }
+  D.towers(); // v1.9 Poly Haven fort towers at the outer corners
   // minaret + dome on the skyline
   { const t = new THREE.CylinderGeometry(1.4, 1.8, 26, 12); t.translate(-62, 13, -58); M.add(P[2], t); const c = new THREE.CylinderGeometry(2.2, 2.2, 1.2, 12); c.translate(-62, 22, -58); M.add(P[1], c); const top = new THREE.ConeGeometry(1.5, 4, 12); top.translate(-62, 28, -58); M.add(flat(0x3e7a6a), top);
     const dome = new THREE.SphereGeometry(7, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); dome.translate(-50, 9, -66); M.add(flat(0x3e7a6a, { r: 0.6 }), dome); const drum = new THREE.CylinderGeometry(7, 7, 9, 16); drum.translate(-50, 4.5, -66); M.add(P[0], drum); }
@@ -183,8 +186,8 @@ export function buildDesert(W) {
   // cover: sandbags, burnt-out cars, crates, barrels, jersey barriers, tyres
   const sb = (x, z, r, small) => W.prop(small ? 'sack_trench_small' : 'sack_trench', '.', x, z, r, { kind: 'sand' });
   sb(-3.4, -12, 0); sb(3.4, 12.5, Math.PI); sb(12.5, 3.2, Math.PI / 2); sb(-12.5, -3.2, -Math.PI / 2); sb(24, 6, 0, true); sb(-24, 4.5, 0, true); sb(4.2, -26, Math.PI / 2, true); sb(-6, 26, Math.PI / 2, true); sb(36, 0, Math.PI / 2, true);
-  const wreck = (x, z, r) => W.prop('sedan_burnt', '.', x, z, r, { kind: 'metal' });
-  wreck(-2.6, -20, 0.4); wreck(3, 20, -0.6); wreck(20, -2.6, 1.8); wreck(-36, 2.5, 1.3); wreck(30, 38, 0.2);
+  const wreck = (x, z, r, k) => W.prop(k || 'sedan_burnt', '.', x, z, r, { kind: 'metal' });
+  wreck(-2.6, -20, 0.4); wreck(3, 20, -0.6, 'pickup_burnt'); wreck(20, -2.6, 1.8); wreck(-36, 2.5, 1.3); wreck(30, 38, 0.2);
   W.jersey(-8, 7, true, 0); W.jersey(8, -7, true, 0); W.jersey(30, 5, false, 0);
   W.crate(-10, -24, 1.2); W.crate(-10, -25.3, 1.1, 0, 0.3); W.crate(-9.9, -24.6, 1.0, 1.2, 0.5); W.crate(6, -14, 1.1, 0, 0.2); W.crate(-6, 15, 1.2); W.crate(38, -4, 1.2, 0, 0.2); W.crate(-40, -6, 1.1); W.crate(-26, 40, 1.2, 0, 0.4); W.crate(22, 40, 1.1);
   for (const [x, z, c] of [[-14, -40, 0x6a7f94], [-13.4, -40.4, 0x9e3b2c], [28, -14, 0x3d5d3a], [-28, 20, 0x9e3b2c], [-27.4, 20.5, 0x6a7f94], [8, 30, 0x3d5d3a]]) W.barrel(x, z, c, 0);
@@ -193,20 +196,20 @@ export function buildDesert(W) {
   { const g = new THREE.CylinderGeometry(1.2, 1.3, 0.9, 16, 1, true); g.translate(-22, 0.45, 32); M.add(P[0], g); collider(W, -23.2, 0, 30.8, -20.8, 0.9, 33.2); M.box(woodDk, -23.3, 0.9, 31.95, -20.7, 2.6, 32.05, { collide: false }); }
   palms(W, [[-6, -32, 0.3], [-36, -16, 1.2, 1.1], [-6, 32, 2], [6, -40, 0.7, 0.9], [26, 6, 2.6, 1.05], [-30, 2, 4.1, 0.95], [40, 8, 1.1], [-20, 38, 0.2, 1.1], [38, -28, 3.3], [-40, -24, 5.1, 0.9], [18, 32, 1.5],
     ...(lite ? [] : [[-55, -40, 1, 1.2, false], [55, 30, 2, 1.1, false], [-52, 20, 3, 1.3, false], [30, -55, 0.4, 1.2, false], [-10, 55, 2.2, 1.1, false], [58, -12, 1.7, 1.25, false]])]);
-  M.flush();
+  D.flush(); M.flush();
   // warm desert light and haze
   Object.assign(W.env, { sun: 0xffd9a6, sunI: 3.6, fogD: 0.011, fogTint: 0xd9c19a, hemiSky: 0xf4dcb8, hemiGround: 0x8c6a46, hemiI: 0.5, envI: 0.65, bgI: 0.85, minimap: { bg: '#8a7656', roads: false, hi: '#d8c09a', lo: '#b49a74' } });
   W.playerSpawn = V(0, 4);
   W.medkitSpots = [V(-20, -27), V(18, -26), V(20, 21), V(-20, 4), V(36, 4)];
   W.enemySpawns = [[-40, -40], [-20, -42], [0, -42], [24, -40], [42, -30], [42, -6], [42, 6], [42, 28], [24, 42], [0, 42], [-22, 42], [-42, 26], [-42, 4], [-42, -16], [-6, -30]].map(([x, z]) => V(x, z));
   W.teamSpawns = [[[-40, -40], [-20, -42], [0, -42], [24, -40], [-6, -30], [-42, -16]], [[24, 42], [0, 42], [-22, 42], [42, 28], [-42, 26], [42, 6]]];
-  W.vehicleSpawns = [[-4.5, 22, Math.PI], [30, 2.5, -Math.PI / 2]]; W.vehicleKits = ['police_car', 'suv_tan'];
+  W.vehicleSpawns = [[-4.5, 22, Math.PI], [30, 2.5, -Math.PI / 2]]; W.vehicleKits = ['pickup_tan', 'suv_tan'];
   W.points = { extract: V(-29, 36), defend: V(-21, -7.5), hvt: V(-28, -27), hvtGuard: [[-28, -24], [-20, -30], [-24, -16]] };
 }
 
 // =============================================================== MILITARY BASE
 export function buildBase(W) {
-  const lite = W.lite, M = new Merge(W);
+  const lite = W.lite, M = new Merge(W), D = new Dress(W);
   ground(W, 'dry_ground_01', 0xc9b48e, 6, 7);
   const conc = W.pbr('concrete_floor_worn_001', { color: 0xbdb8ae }), asph = W.pbr('asphalt_02', { color: 0x8c8c8c });
   patch(W, asph, 0, 0, 10, 92, 0.01, 6); patch(W, asph, 0, 0, 92, 8, 0.012, 6);
@@ -273,7 +276,7 @@ export function buildBase(W) {
   W.container(-34, -14, false, 0x9b3a2e, Y); W.container(-16, -12, true, 0x55603a, Y);
   W.crate(-20, -4, 1.2); W.crate(-20, -5.3, 1.1, 0, 0.3); W.crate(-20.1, -4.6, 1.0, 1.2, 0.2); W.crate(-40, 10, 1.2); W.crate(-41.3, 10, 1.1); W.crate(-12, 10, 1.2, 0, 0.4);
   // ---- motor pool (east): parked armoured vehicles (props) + fuel tanks
-  W.prop('suv_olive', '.', 40, 8, Math.PI, { kind: 'metal' }); W.prop('suv_olive', '.', 36.5, 10, Math.PI + 0.1, { kind: 'metal' });
+  W.prop('suv_olive', '.', 40, 8, Math.PI, { kind: 'metal' }); W.prop('pickup_olive', '.', 36.5, 10, Math.PI + 0.1, { kind: 'metal' });
   if (!lite) W.prop('suv_burnt', '.', -25, -34, Math.PI / 2, { kind: 'metal' }); // inside the west hangar
   W.prop('suv_olive', '.', 25, -33, -Math.PI / 2 + 0.2, { kind: 'metal' });
   for (const [x, z] of [[-4, -38], [4, -38]]) { const g = new THREE.CylinderGeometry(1.5, 1.5, 6, 18); g.rotateZ(Math.PI / 2); g.translate(x, 1.7, z); const tm = new THREE.Mesh(g, W.pbr('rusty_metal_02', { color: 0xd8d4c8 }).clone()); tm.castShadow = tm.receiveShadow = true; W.group.add(tm); collider(W, x - 3, 0, z - 1.5, x + 3, 3.2, z + 1.5, 'metal');
@@ -290,12 +293,13 @@ export function buildBase(W) {
   { const g = new THREE.CylinderGeometry(0.08, 0.3, 26, 4); g.translate(30, 13, -50); M.add(steel, g); }
   if (!lite) for (const [x, z, w, h] of [[-70, -30, 30, 8], [70, 20, 26, 10], [-20, 72, 40, 7], [40, -72, 30, 9]]) { const g = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(w, h, w * 0.6); g.translate(x, 0, z); M.add(W.pbr('dry_ground_01', { color: 0xa89470 }), g, false); }
   palms(W, lite ? [] : [[-8, 22, 0.4, 0.9], [8, 22, 2.2, 0.95]]);
+  D.base(); // v1.9 base furniture
   M.flush();
   Object.assign(W.env, { sun: 0xfff2e0, sunI: 3.3, fogD: 0.0085, fogTint: 0xc6c4b8, hemiSky: 0xc8d4dc, hemiGround: 0x5a5040, hemiI: 0.42, envI: 0.75, bgI: 0.9, minimap: { bg: '#5a5444', roads: false, hi: '#9a9a8a', lo: '#7a7462' } });
   W.playerSpawn = V(0, 6);
   W.medkitSpots = [V(-25, -30), V(25, -30), V(-30, 20), V(26, 20), V(0, 26)];
   W.enemySpawns = [[-42, -30], [-42, -14], [-43.5, 12], [-42, 30], [-26, 42], [-14, 42], [14, 42], [26, 42], [42, 30], [42, 0], [42, -24], [0, -42], [-10, -30], [10, -18]].map(([x, z]) => V(x, z));
   W.teamSpawns = [[[-25, -30], [25, -30], [0, -42], [-10, -30], [-42, -14], [42, -24]], [[-26, 42], [-14, 42], [14, 42], [26, 42], [-42, 30], [42, 30]]];
-  W.vehicleSpawns = [[26, -4, -Math.PI / 2], [34, 0, -Math.PI / 2]]; W.vehicleKits = ['suv_olive', 'suv_olive'];
+  W.vehicleSpawns = [[26, -4, -Math.PI / 2], [34, 0, -Math.PI / 2]]; W.vehicleKits = ['suv_olive', 'pickup_olive'];
   W.points = { extract: V(0, 32), defend: V(0, 32), hvt: V(-25, -30), hvtGuard: [[-30, -34], [-20, -28], [-25, -22]] };
 }

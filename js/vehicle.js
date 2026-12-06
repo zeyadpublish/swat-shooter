@@ -17,6 +17,11 @@ const SPECS = {
   police_car: { name: 'POLICE CRUISER', hp: 520, max: 27, acc: 11, rev: 7, grip: 0.72, mass: 1, cab: -0.04, seatY: 0.16 },
   police_suv: { name: 'POLICE SUV', hp: 680, max: 24, acc: 9.5, rev: 6.5, grip: 0.64, mass: 1.35, cab: 0.0, seatY: 0.2 },
   suv_olive: { name: 'ARMY SUV', hp: 760, max: 23, acc: 9, rev: 6, grip: 0.62, mass: 1.4, cab: 0.0, seatY: 0.2 },
+  pickup_tan: { name: 'DESERT PICKUP', hp: 640, max: 24, acc: 10, rev: 6.5, grip: 0.66, mass: 1.25, cab: 0.04, seatY: 0.2 },
+  pickup_olive: { name: 'ARMY PICKUP', hp: 680, max: 24, acc: 10, rev: 6.5, grip: 0.66, mass: 1.3, cab: 0.04, seatY: 0.2 },
+  pickup_red: { name: 'PICKUP', hp: 600, max: 25, acc: 10, rev: 6.5, grip: 0.66, mass: 1.2, cab: 0.04, seatY: 0.2 },
+  van_white: { name: 'VAN', hp: 640, max: 22, acc: 8, rev: 6, grip: 0.6, mass: 1.5, cab: 0.2, seatY: 0.2 },
+  ambulance: { name: 'AMBULANCE', hp: 700, max: 22, acc: 8.5, rev: 6, grip: 0.6, mass: 1.6, cab: 0.18, seatY: 0.22 },
   suv_tan: { name: 'DESERT SUV', hp: 700, max: 23, acc: 9, rev: 6, grip: 0.62, mass: 1.35, cab: 0.0, seatY: 0.2 },
 };
 export const VEH_SPECS = SPECS;
@@ -31,7 +36,7 @@ function mergeBody(body) {
   body.traverse(o => { if (!o.isMesh || o.userData.head || o.userData.tail) return; const par = o.parent && /^Wheel/.test(o.parent.name) ? o.parent : body;
     const k = par.uuid + '|' + o.material.uuid + '|' + (o.userData.glass ? 'g' : o.userData.bar ? 'b' : ''); if (!groups.has(k)) groups.set(k, { par, mat: o.material, list: [], ud: { glass: !!o.userData.glass, bar: !!o.userData.bar } }); groups.get(k).list.push(o); });
   for (const { par, mat, list, ud } of groups.values()) { if (list.length < 2) continue; const inv = par.matrixWorld.clone().invert();
-    const geos = list.map(o => { const g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
+    const geos = list.map(o => { const g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); /* v1.9 fix: dequantise (meshopt) BEFORE applyMatrix, else quantised vertices were clamped and the cab / doors of merged cars vanished */ if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
     const m = mergeGeometries(geos, false); if (!m) continue; const mesh = new THREE.Mesh(m, mat); mesh.name = list[0].name + '+'; mesh.userData.ownGeo = true; /* v1.8.2: freed with the body (was leaking per map switch) */ if (ud.glass) mesh.userData.glass = true; if (ud.bar) mesh.userData.bar = true; for (const o of list) o.parent.remove(o); par.add(mesh); }
 }
 function normals(geo) { geo.computeVertexNormals(); const a = geo.attributes.normal.array; for (let i = 0; i < a.length; i += 3) if (!(Number.isFinite(a[i]) && Number.isFinite(a[i + 1]) && Number.isFinite(a[i + 2])) || (a[i] === 0 && a[i + 1] === 0 && a[i + 2] === 0)) { a[i] = 0; a[i + 1] = 1; a[i + 2] = 0; } geo.attributes.normal.needsUpdate = true; }
@@ -47,7 +52,7 @@ export class Vehicle {
   }
   // build the visual from a car kit (per-vehicle materials + body geometry so it can dent / burn on its own)
   setKit(kit) {
-    if (this.kit === kit && this.body) return; this.kit = kit; this.spec = SPECS[kit] || SPECS.police_car;
+    if (this.kit === kit && this.body) return; this.kit = kit; this.spec = SPECS[kit] || (/^pickup/.test(kit) ? SPECS.pickup_red : /^van/.test(kit) ? SPECS.van_white : /^suv_civ/.test(kit) ? SPECS.suv_tan : SPECS.police_car);
     if (this.body) { this.root.remove(this.body); this.body.traverse(o => { if (o.isMesh && o.userData.ownGeo) o.geometry.dispose(); }); for (const [m] of this.mats || []) m.dispose(); }
     const src = this.g.world.kits[kit]; const body = src.clone(true); this.body = body; mergeBody(body); // ~45 meshes -> ~12 draw calls
     const mcache = new Map(); this.mats = []; this.glass = []; this.dentable = []; this.head = []; this.tail = [];
@@ -66,6 +71,7 @@ export class Vehicle {
     const bb = new THREE.Box3().setFromObject(body), size = bb.getSize(new THREE.Vector3());
     this.root.quaternion.copy(q0); this.root.position.copy(p0); this.root.updateMatrixWorld(true);
     this.hw = size.x / 2; this.hl = size.z / 2; this.h = size.y;
+    if (body.userData.seatZ != null) { this.spec = { ...this.spec, cab: body.userData.seatZ / this.hl }; } // v1.9: seats follow the modelled cabin
     this.wheels = []; body.traverse(o => { if (/^Wheel/.test(o.name)) this.wheels.push({ o, q0: o.quaternion.clone(), front: /Front/.test(o.name) }); });
     const wb = this.wheels[0] && new THREE.Box3().setFromObject(this.wheels[0].o); this.wheelR = wb ? Math.max(0.25, (wb.max.y - wb.min.y) / 2) : 0.36;
   }
@@ -132,6 +138,7 @@ export class Vehicle {
     this.yaw -= yawRate * dt;
     this.pos.addScaledVector(this.fwd(), this.speed * dt);
     this.drift(dt);
+    this.tyreFx(dt, inp);
     this.collide(dt);
     const gy = groundHeight(this.colBoxes, this.pos, Math.min(this.hw, 1.0), 0.5);
     this.pos.y += (gy - this.pos.y) * Math.min(1, dt * 10);
@@ -139,6 +146,13 @@ export class Vehicle {
     this.runOver(dt);
     this.damageFx(dt);
     this.place(); this.animate();
+  }
+  // v1.9 tyre smoke + skid marks: handbrake turns, hard cornering and burn-outs
+  tyreFx(dt, inp) {
+    const sp = Math.abs(this.speed), slip = (inp.hb && sp > 5) || (Math.abs(this.steer) > 0.55 && sp > 13) || (inp.th > 0.9 && sp < 7 && sp > 0.5 && this.accel > 6);
+    if (!slip || this.hidden) return; this.tyreT = (this.tyreT || 0) - dt; if (this.tyreT > 0) return; this.tyreT = 0.06;
+    const f = this.fwd(), r = this.right(), fx = this.g.fx; if (!fx || !fx.tyre) return;
+    for (const s of [-1, 1]) { const p = this.pos.clone().addScaledVector(f, -this.hl * 0.55).addScaledVector(r, s * this.hw * 0.78); fx.tyre(p, this.yaw + (inp.hb ? this.steer * 0.4 : 0), Math.min(1.4, sp / 12)); }
   }
   // external velocity from rams / blasts, decays with tyre friction
   drift(dt) {
@@ -180,7 +194,7 @@ export class Vehicle {
   }
   glassLook() {
     const st = this.stage; this.glass.forEach((o, i) => { const m = o.material; if (st >= 2) o.visible = false; m.transparent = true; m.opacity = st >= 1 ? Math.min(0.85, (this.glassM0[i][0] || 0.5) + 0.25) : this.glassM0[i][0]; if (st >= 1) m.color.lerp(new THREE.Color(0xd8d8d8), 0.35); });
-    if (st >= 2 && this.g.fx.debris) this.g.fx.debris(this.pos.clone().add(new THREE.Vector3(0, this.h * 0.75, 0)), 10, 0xb8d0d8, null, 0.06, 2.4, 2);
+    if (st >= 2 && this.g.fx.glassBurst) this.g.fx.glassBurst(this.pos.clone().add(new THREE.Vector3(0, this.h * 0.75, 0)), 12);
   }
   // push body vertices near a world point inward (cheap, at most every 0.12 s)
   dent(wp, force = 10) {

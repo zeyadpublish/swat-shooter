@@ -28,6 +28,37 @@ function holeTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+// v1.9: soft noisy cloud sprites (many overlapping blobs under a round mask) instead of one flat radial gradient, so smoke and fireballs read as volumes
+function cloudTex(seed, size = 128) {
+  let r = seed * 9301 + 49297; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+  for (let i = 0; i < 30; i++) { const rad = size * (0.12 + 0.2 * rnd()), a = rnd() * 6.283, d = rnd() * size * 0.26, x = size / 2 + Math.cos(a) * d, y = size / 2 + Math.sin(a) * d;
+    const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(255,255,255,${0.16 + rnd() * 0.2})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.fill(); }
+  g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(0.55, 'rgba(0,0,0,0.85)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}
+// bullet-hole variants per surface + soot + blood
+function surfTex(kind) {
+  const s = 128, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d'); let k = kind === 'metal' ? 11 : kind === 'wood' ? 5 : 7;
+  if (kind === 'metal') { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(10,10,10,1)'); r.addColorStop(0.12, 'rgba(25,25,28,1)'); r.addColorStop(0.2, 'rgba(190,195,200,0.9)'); r.addColorStop(0.32, 'rgba(70,72,76,0.6)'); r.addColorStop(0.55, 'rgba(40,40,42,0.15)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); }
+  else if (kind === 'wood') { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(20,12,6,1)'); r.addColorStop(0.18, 'rgba(60,38,20,1)'); r.addColorStop(0.35, 'rgba(176,138,92,0.8)'); r.addColorStop(0.6, 'rgba(120,90,60,0.2)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); }
+  else { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(5,5,5,1)'); r.addColorStop(0.15, 'rgba(18,16,15,1)'); r.addColorStop(0.28, 'rgba(210,205,196,0.75)'); r.addColorStop(0.45, 'rgba(120,115,108,0.4)'); r.addColorStop(0.7, 'rgba(80,75,70,0.12)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); }
+  g.strokeStyle = kind === 'wood' ? 'rgba(70,45,25,0.7)' : 'rgba(25,22,20,0.65)'; g.lineWidth = 1.4;
+  for (let i = 0; i < k; i++) { const a = Math.random() * 6.28, l = 18 + Math.random() * 34; g.beginPath(); g.moveTo(s / 2, s / 2); g.lineTo(s / 2 + Math.cos(a) * l, s / 2 + Math.sin(a) * l); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function sootTex() {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+  for (let i = 0; i < 40; i++) { const a = Math.random() * 6.283, d = Math.random() * s * 0.26, x = s / 2 + Math.cos(a) * d, y = s / 2 + Math.sin(a) * d, rad = s * (0.08 + Math.random() * 0.16); const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, `rgba(8,7,6,${0.25 + Math.random() * 0.25})`); gr.addColorStop(1, 'rgba(8,7,6,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.fill(); }
+  for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, l = s * (0.25 + Math.random() * 0.2); g.strokeStyle = 'rgba(10,9,8,0.35)'; g.lineWidth = 2 + Math.random() * 3; g.beginPath(); g.moveTo(s / 2, s / 2); g.lineTo(s / 2 + Math.cos(a) * l, s / 2 + Math.sin(a) * l); g.stroke(); }
+  g.globalCompositeOperation = 'destination-in'; const m = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(0.6, 'rgba(0,0,0,0.8)'); m.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = m; g.fillRect(0, 0, s, s);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function bloodTex() {
+  const s = 128, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
+  for (let i = 0; i < 14; i++) { const a = Math.random() * 6.283, d = Math.random() * s * 0.3, x = s / 2 + Math.cos(a) * d, y = s / 2 + Math.sin(a) * d, rad = s * (0.04 + Math.random() * 0.12); const gr = g.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(90,6,6,0.95)'); gr.addColorStop(0.7, 'rgba(70,5,5,0.85)'); gr.addColorStop(1, 'rgba(60,4,4,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.283); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 export class FX {
   constructor(scene) {
     this.scene = scene;
@@ -48,28 +79,34 @@ export class FX {
     for (let i = 0; i < this.NS; i++) this.spPos[i * 3 + 1] = -100;
     // puffs (dust/blood/smoke)
     this.puffTex = radialTex([[0, 'rgba(255,255,255,0.9)'], [0.4, 'rgba(255,255,255,0.35)'], [1, 'rgba(255,255,255,0)']]);
-    this.puffs = [];
-    for (let i = 0; i < 60; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puffTex, transparent: true, depthWrite: false, opacity: 0 }));
+    this.puffs = []; this.cloud = [cloudTex(1), cloudTex(2), cloudTex(3), cloudTex(4)];
+    for (let i = 0; i < 90; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.cloud[i % 4], transparent: true, depthWrite: false, opacity: 0 }));
       s.visible = false; scene.add(s); this.puffs.push({ s, life: 0, max: 1, vel: new THREE.Vector3(), grow: 1 });
     }
     this.pi = 0;
     // decals
     this.holeMat = new THREE.MeshStandardMaterial({ map: holeTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.95, metalness: 0 });
+    this.holeMats = { concrete: this.holeMat, metal: this.holeMat.clone(), wood: this.holeMat.clone() }; this.holeMats.metal.map = surfTex('metal'); this.holeMats.wood.map = surfTex('wood'); this.holeMats.concrete.map = surfTex('concrete'); this.holeMats.metal.roughness = 0.5; this.holeMats.metal.metalness = 0.4;
     this.decalGeo = new THREE.PlaneGeometry(0.11, 0.11);
+    // v1.9 scorch marks (explosions), blood splats and tyre skid marks: pooled ground decals
+    this.flatGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const gm = (map, o = 1) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, opacity: o, toneMapped: true });
+    this.sootMat = gm(sootTex(), 0.9); this.bloodMat = gm(bloodTex(), 0.8); this.skidMat = new THREE.MeshBasicMaterial({ color: 0x0c0c0c, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    this.soot = []; this.si2 = 0; this.bl = []; this.bi = 0; this.sk = []; this.ski = 0; this.q = 1;
     this.decals = []; this.di = 0;
     // shell casings
     const brass = new THREE.MeshStandardMaterial({ color: 0xc8a050, metalness: 1, roughness: 0.3 });
     const cg = new THREE.CylinderGeometry(0.0055, 0.0055, 0.045, 8);
-    this.shells = []; for (let i = 0; i < 30; i++) { const m = new THREE.Mesh(cg, brass); m.visible = false; m.castShadow = false; scene.add(m); this.shells.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), life: 0 }); }
+    this.shells = []; for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(cg, brass); m.visible = false; m.castShadow = false; scene.add(m); this.shells.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), life: 0 }); }
     this.si = 0;
     // flash lights
     this.light = new THREE.PointLight(0xffb060, 0, 9, 2); scene.add(this.light); this.lightLife = 0;
     // explosions: additive fireball sprites + a big short-lived light
     this.fire = [];
-    for (let i = 0; i < 18; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.puffTex, color: new THREE.Color(9, 4, 1.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false })); s.visible = false; scene.add(s); this.fire.push({ s, life: 0, max: 1, vel: new THREE.Vector3(), size: 1 }); }
+    for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.cloud[(i + 1) % 4], color: new THREE.Color(9, 4, 1.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, toneMapped: false })); s.visible = false; scene.add(s); this.fire.push({ s, life: 0, max: 1, vel: new THREE.Vector3(), size: 1 }); }
     // v1.8 debris: one instanced mesh of small chunks (wood / concrete / metal / sand / glass), pooled, gravity + ground bounce, then sleep
-    this.ND = 140; const dg = new THREE.BoxGeometry(1, 1, 1);
+    this.ND = 180; const dg = new THREE.BoxGeometry(1, 1, 1);
     this.deb = new THREE.InstancedMesh(dg, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.1 }), this.ND); this.deb.frustumCulled = false; this.deb.castShadow = false;
     this.debS = []; const hide = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.ND; i++) { this.deb.setMatrixAt(i, hide); this.deb.setColorAt(i, new THREE.Color(1, 1, 1)); this.debS.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, floor: 0 }); }
     this.deb.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(this.deb); this.dbi = 0; this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
@@ -131,28 +168,50 @@ export class FX {
     const n = normal.clone();
     this.sparksAt(point, kind === 'metal' ? 14 : kind === 'wood' ? 3 : kind === 'sand' ? 1 : 7, n);
     const col = kind === 'wood' ? 0x8a7458 : kind === 'metal' ? 0x9a9a9a : kind === 'sand' ? 0x9c8a66 : 0xa59e92;
-    for (let i = 0; i < 2; i++) this.puff(point.clone().addScaledVector(n, 0.05), col, 0.15, 0.9, 0.55, n.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.25, 0)), 4);
-    this.decal(point, n);
+    for (let i = 0; i < (this.q < 0.5 ? 1 : 2); i++) this.puff(point.clone().addScaledVector(n, 0.05), col, 0.15, 0.9, 0.55, n.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.25, 0)), 4);
+    if (kind !== 'sand') this.decal(point, n, kind);
   }
   blood(point, dir) {
+    if (this.q > 0.5 && Math.random() < 0.5 && point.y < 2) this.flat(this.bl, 'bi', 28, this.bloodMat, point.x + dir.x * (0.4 + Math.random() * 0.6), 0.012 + 0.0004 * (this.bi % 7), point.z + dir.z * (0.4 + Math.random() * 0.6), 0.25 + Math.random() * 0.3, 1);
     for (let i = 0; i < 3; i++) this.puff(point.clone().addScaledVector(dir, 0.05 * i), 0x5a0808, 0.12 + i * 0.05, 0.45, 0.85, dir.clone().multiplyScalar(1.2 + i).add(new THREE.Vector3(0, -0.4, 0)), 2.5);
   }
-  decal(point, normal) {
+  decal(point, normal, kind) {
     let m = this.decals[this.di];
     if (!m) { m = new THREE.Mesh(this.decalGeo, this.holeMat); m.receiveShadow = true; this.scene.add(m); this.decals[this.di] = m; }
-    this.di = (this.di + 1) % 150;
+    m.visible = true; m.material = this.holeMats[kind === 'metal' ? 'metal' : kind === 'wood' ? 'wood' : 'concrete'];
+    this.di = (this.di + 1) % Math.max(40, Math.round(160 * Math.min(1.5, this.q)));
     m.position.copy(point).addScaledVector(normal, 0.004);
     m.lookAt(point.clone().add(normal)); m.rotateZ(Math.random() * 6.28); m.scale.setScalar(0.7 + Math.random() * 0.6);
   }
+  // pooled flat ground decal: list/idx names, cap, material, position, size, opacity
+  flat(list, idx, cap, mat, x, y, z, size, op, rot = Math.random() * 6.283, sx = 1, sz = 1) {
+    let m = list[this[idx]]; if (!m) { m = new THREE.Mesh(this.flatGeo, mat); m.receiveShadow = false; this.scene.add(m); list[this[idx]] = m; }
+    this[idx] = (this[idx] + 1) % cap; m.position.set(x, y, z); m.rotation.y = rot; m.scale.set(size * sx, 1, size * sz); m.visible = true; return m;
+  }
+  scorch(c, R) { if (c.y > 3) return; const cap = Math.max(3, Math.round(8 * Math.min(1.5, this.q))); this.flat(this.soot, 'si2', cap, this.sootMat, c.x, 0.03 + 0.001 * this.si2, c.z, R * 2.1, 0.9); }
+  // tyre smoke + skid mark behind a wheel (called by Vehicle while drifting / burning rubber)
+  tyre(p, yaw, strength = 1) {
+    if (this.q > 0.3 && Math.random() < 0.7 * Math.min(1, this.q)) this.puff(p.clone().add(new THREE.Vector3(0, 0.15, 0)), 0xcfcfcf, 0.35 + Math.random() * 0.2, 1.1 + Math.random() * 0.6, 0.28 * strength, new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.6), 3.2);
+    const cap = Math.max(20, Math.round(150 * Math.min(1.5, this.q))), last = this.lastSk;
+    if (!last || (last.x - p.x) ** 2 + (last.z - p.z) ** 2 > 0.3) { this.lastSk = { x: p.x, z: p.z }; this.flat(this.sk, 'ski', cap, this.skidMat, p.x, 0.02 + 0.0002 * this.ski, p.z, 1, 0.5, yaw, 0.2, 0.7); }
+  }
+  clearDecals() { for (const l of [this.decals, this.soot, this.bl, this.sk]) for (const m of l) if (m) m.visible = false; this.lastSk = null; for (const m of this.decals) if (m) m.position.y = -100; }
+  glassBurst(p, n = 14) {
+    n = Math.max(4, Math.round(n * Math.min(1.6, this.q))); this.debris(p, n, 0xbfdde6, null, 0.05, 2.8, 2.2);
+    for (let i = 0; i < 3; i++) this.puff(p, 0xe8f2f4, 0.18, 0.5, 0.3, new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.4, (Math.random() - 0.5) * 1.2), 2);
+    this.sparksAt(p, Math.round(8 * this.q), new THREE.Vector3(0, 1, 0));
+  }
   explosion(c) {
-    for (const f of this.fire) {
+    const nf = Math.max(6, Math.round(this.fire.length * Math.min(1, 0.45 + this.q * 0.55)));
+    for (const f of this.fire.slice(0, nf)) {
       f.s.visible = true; f.life = f.max = 0.45 + Math.random() * 0.5; f.size = 1.2 + Math.random() * 1.6;
       f.s.position.copy(c).add(new THREE.Vector3((Math.random() - 0.5) * 1.6, Math.random() * 1.2, (Math.random() - 0.5) * 1.6));
       f.vel.set((Math.random() - 0.5) * 6, 2 + Math.random() * 5, (Math.random() - 0.5) * 6); f.s.scale.setScalar(f.size);
     }
-    for (let i = 0; i < 12; i++) this.puff(c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)), 0x222222, 1.6 + Math.random(), 2.5 + Math.random() * 1.5, 0.7, new THREE.Vector3((Math.random() - 0.5) * 3, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 3), 2.5);
-    this.shockwave(c, 9); this.debris(c, 18, 0x2a2622, null, 0.22, 7, 4);
-    this.sparksAt(c, 70, new THREE.Vector3(0, 1, 0)); this.sparksAt(c, 50, new THREE.Vector3(0, 0.4, 0));
+    this.scorch(c, 5.5);
+    for (let i = 0; i < Math.round(14 * Math.min(1.6, this.q)); i++) this.puff(c.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2)), i % 3 ? 0x2a2a2a : 0x4a4640, 1.8 + Math.random() * 1.2, 3 + Math.random() * 2.5, 0.72, new THREE.Vector3((Math.random() - 0.5) * 3, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 3), 2.5);
+    this.shockwave(c, 9); this.debris(c, Math.round(26 * Math.min(1.5, this.q)), 0x2a2622, null, 0.14, 7, 4);
+    this.sparksAt(c, Math.round(70 * Math.min(1.5, this.q)), new THREE.Vector3(0, 1, 0)); this.sparksAt(c, Math.round(50 * Math.min(1.5, this.q)), new THREE.Vector3(0, 0.4, 0));
     this.light.position.copy(c).add(new THREE.Vector3(0, 1.5, 0)); this.light.distance = 30; this.light.color.set(0xff8a3a); this.light.intensity = 900; this.boomLife = 0.6; this.lightLife = 0;
   }
   // n chunks at p, thrown along vel (+ spread), colour, size range

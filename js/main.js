@@ -517,7 +517,7 @@ class Game {
     const prev = this.gpuSets();
     this.world.build({ lite: this.lite, lowShadow: this.tier === 'low', floorCap: this.floorCap(), map: id });
     if (this.vehicles) this.vehicles.setSpawns(this.world.vehicleSpawns);
-    this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
+    if (this.fx && this.fx.clearDecals) this.fx.clearDecals(); this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
     if (this.player && this.state === 'menu') { this.player.reset(this.world.playerSpawn); this.menuPose && this.menuPose(); }
     this.releaseUnused(prev);
     return true;

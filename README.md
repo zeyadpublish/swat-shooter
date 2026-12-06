@@ -2,6 +2,11 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v1.9 real cars, real buildings, real effects
+- **Cars:** new CC0 civilian pickup, SUV, delivery van and box-body ambulance (Innerscene), a cabin (seats, dashboard, steering wheel) added to the flat-colour models, interiors kept on the police cars; parked traffic is now a mix of sedans, pickups, SUVs and vans, the desert and base have a driveable pickup. Fixed a v1.8 bug that clipped the cabs, doors and glass of every driveable car.
+- **Buildings:** the Poly Haven facades are dressed with fire escapes, balconies, striped awnings and shop signs, downpipes, wall air-conditioners, utility boxes and roof plant; desert houses get window frames, sills, iron grilles, shutters, arched doors and roof tanks; the base gets hangar pipework, floodlights, generators, propane tanks, stacked crates and tents; Poly Haven fort towers stand at the desert corners. Details are merged per material and do not collide.
+- **Effects:** cloud-textured smoke and fire sprites, per-surface bullet holes (concrete, metal, wood), scorch marks under explosions, moderate blood splats, tyre smoke and skid marks, glass bursts, particle budgets scaled by the effects quality setting. Credits: `CREDITS.md`.
+
 ## v1.8.2 iPhone crash fix
 - iPhone / iPad Safari: the page could be killed on load ("A problem repeatedly occurred") on High / Ultra because it ran out of memory. iOS now always uses the light asset set (textures up to 1K), pixel ratio up to 1.5 (Ultra) / 1.25 (High), 2K shadows, no MSAA (FXAA), half-resolution AO and 2 modelled floors per building: about 0.4 GB estimated instead of 1.2 GB.
 - Crash guard: if the game was killed while loading, the next start drops to LOW and says so. `?quality=low` (or medium / high / ultra) in the address is saved too.
@@ -258,6 +263,7 @@ start-windows.bat, start-mac-linux.sh   local launchers
 ```
 
 ## Asset licenses
+Full list with sources: `CREDITS.md`.
 - **SWAT character and animations:** supplied by the user (Mixamo).
 - **AKM:** "AKM" by LonesomeDucky, OpenGameArt (https://opengameart.org/content/akm). **CC0**.
 - **Pump shotgun:** "3D Gun Part 2 - Free Version" by Lyricsz, OpenGameArt (https://opengameart.org/content/3d-gun-part-2-free-version). **CC0**. Recoloured: walnut furniture and a black receiver.
