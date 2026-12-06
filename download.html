@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SWAT Urban Siege · Download</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0d0f12;color:#e8e8e8}
+.wrap{max-width:760px;margin:0 auto;padding:32px 20px}
+h1{font-size:30px;letter-spacing:2px;margin:0 0 6px;color:#f2c14e}
+.sub{color:#9aa0a6;margin:0 0 28px}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:28px}
+a.btn{display:inline-block;padding:14px 20px;border-radius:10px;background:#1c2128;border:1px solid #f2c14e;color:#f2c14e;text-decoration:none;font-weight:700}
+a.btn.primary{background:#f2c14e;color:#111}
+.rel{background:#15191e;border:1px solid #262c33;border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.rel h3{margin:0 0 6px;color:#fff}.rel .d{color:#8a9096;font-size:13px;margin-bottom:8px}
+.rel p{margin:4px 0;color:#c8ccd0;line-height:1.45}
+.rel a{color:#f2c14e}
+</style></head><body><div class="wrap">
+<h1>SWAT URBAN SIEGE</h1><p class="sub">Play in your browser, or download the Android app.</p>
+<div class="btns">
+<a class="btn primary" href="./">▶ Play in browser</a>
+<a class="btn" id="apk" href="https://github.com/zeyadpublish/swat-shooter/releases/latest">⬇ Android APK</a>
+<a class="btn" href="https://github.com/zeyadpublish/swat-shooter/releases">All releases</a>
+</div>
+<h2>What's new</h2><div id="list"><p class="sub">Loading…</p></div>
+</div>
+<script>
+fetch('https://api.github.com/repos/zeyadpublish/swat-shooter/releases?per_page=10').then(r=>r.json()).then(rs=>{
+ const L=document.getElementById('list');L.innerHTML='';
+ rs.forEach((r,i)=>{const a=(r.assets||[]).find(x=>/\.apk$/i.test(x.name));if(i===0&&a)document.getElementById('apk').href=a.browser_download_url;
+  const d=document.createElement('div');d.className='rel';
+  const mb=a?(a.size/1048576).toFixed(0)+' MB':'';
+  d.innerHTML='<h3></h3><div class="d"></div><p></p>'+(a?'<p><a></a></p>':'');
+  d.querySelector('h3').textContent=r.name||r.tag_name;
+  d.querySelector('.d').textContent=new Date(r.published_at).toLocaleDateString()+(mb?' · APK '+mb:'');
+  d.querySelector('p').textContent=r.body||'';
+  if(a){const l=d.querySelector('p a');l.href=a.browser_download_url;l.textContent='Download APK';}
+  L.appendChild(d);});
+}).catch(()=>{document.getElementById('list').innerHTML='<p class="sub">Couldn\'t load releases. <a href="https://github.com/zeyadpublish/swat-shooter/releases" style="color:#f2c14e">Open them on GitHub</a>.</p>'});
+</script></body></html>
