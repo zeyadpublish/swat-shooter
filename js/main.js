@@ -31,7 +31,9 @@ import { ICONS, icon } from './icons.js';
 import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 import { Pickups } from './pickups.js';
 import { Visuals, GradeShader } from './visuals.js';
-import { asset, MOBILE_ASSETS, initAssets, tierOfTexQ, isHiTier } from './assets.js';
+import { asset, MOBILE_ASSETS, initAssets, tierOfTexQ, isHiTier, IOS_WEB, PHONE_WEB, HQ_ASSETS } from './assets.js';
+import { installTexCap } from './texcap.js';
+import { gpuEstimate } from './gpumem.js';
 import { UI, cleanName, esc } from './ui.js';
 import { MP } from './mp.js';
 import { PRIMARIES, SECONDARIES } from './weapons.js';
@@ -64,6 +66,7 @@ const MenuDOF = {
 const TINTS = [0x9c8a6e, 0x7d8a63, 0x9a6458, 0x6f7a8c, 0x8a8a8a];
 const params = new URLSearchParams(location.search);
 const MOBILE = isTouchDevice();
+const BOOT_KEY = 'swat-booting';
 
 class HUD {
   constructor(game) {
@@ -300,10 +303,16 @@ class Game {
     if (!saved.v181) { st.v181 = 1; if (isHiTier(tierOfTexQ(st.texQ))) st.dynRes = false; }
     if (!PRIMARIES.includes(st.primary)) st.primary = 'm4a1'; if (!SECONDARIES.includes(st.secondary) || st.secondary === st.primary) st.secondary = 'pistol';
     if (!localStorage.getItem('swat-settings')) localStorage.setItem('swat-settings', JSON.stringify(st));
-    if (params.get('quality')) { const q = this.settings.quality = params.get('quality'), m = { low: 'low', mobile: 'low', medium: 'med', high: 'high', ultra: 'ultra' }[q]; if (m) { Object.assign(this.settings, GFX_PRESETS[m]); this.settings.gPreset = m; if (m === 'high' || m === 'ultra') this.settings.dynRes = false; } }
+    // v1.8.2 crash-loop guard: a 'booting' flag is set while assets load and a map first renders; if it is still there on the
+    // next open, the page was killed (iOS WebKit out of memory) -> fall straight back to LOW and say so.
+    this.guardOn = !params.get('test') || !!params.get('crashtest');
+    if (this.guardOn) { let crashed = false; try { crashed = !!localStorage.getItem(BOOT_KEY); } catch (e) {}
+      if (crashed && !params.get('quality') && (st.gPreset !== 'low' || st.texQ !== 'low')) { Object.assign(st, GFX_PRESETS.low); st.gPreset = 'low'; if (MOBILE) st.dynRes = true; this.crashLowered = true; try { localStorage.setItem('swat-settings', JSON.stringify(st)); } catch (e) {} }
+      this.armBoot(); addEventListener('pagehide', () => this.clearBoot()); document.addEventListener('visibilitychange', () => { if (document.hidden) this.clearBoot(); }); }
+    if (params.get('quality')) { const q = this.settings.quality = params.get('quality'), m = { low: 'low', mobile: 'low', medium: 'med', high: 'high', ultra: 'ultra' }[q]; if (m) { Object.assign(this.settings, GFX_PRESETS[m]); this.settings.gPreset = m; if (m === 'high' || m === 'ultra') this.settings.dynRes = false; if (!params.get('test')) try { localStorage.setItem('swat-settings', JSON.stringify(this.settings)); } catch (e) {} } } // v1.8.2: ?quality= sticks (it is the way out of a crash loop)
     if (params.get('res')) this.settings.res = params.get('res');
     if (MOBILE) { this.settings.res = 'native'; if (!QUALITY[this.settings.quality]) this.settings.quality = 'mobile'; }
-    const tier0 = tierOfTexQ(this.settings.texQ); initAssets(tier0); this.loadedClass = this.buildClass();
+    const tier0 = tierOfTexQ(this.settings.texQ); initAssets(tier0); this.loadedClass = this.buildClass(); installTexCap(() => this.texCap());
     this.lite = (MOBILE || this.settings.quality === 'mobile') && !isHiTier(tier0); // v1.8.1: HIGH / ULTRA build the full city on phones too
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     if (this.lite) r.shadowMap.type = THREE.PCFShadowMap;
@@ -323,7 +332,7 @@ class Game {
     const mgr = new THREE.LoadingManager();
     mgr.onProgress = (url, a, b) => this.ui.progress(a / b * 0.9, `Loading assets ${a} / ${b}`);
     this.world = new World(this.scene, this.renderer, mgr);
-    const glLoader = new GLTFLoader(mgr); glLoader.setMeshoptDecoder(MeshoptDecoder);
+    const glLoader = new GLTFLoader(mgr); glLoader.setMeshoptDecoder(MeshoptDecoder); glLoader.texCap = IOS_WEB ? 1024 : 0; // operator, guns, enemy rigs: seen up close
     const gltfP = glLoader.loadAsync(asset('assets/swat.glb'), (e) => { if (e.total) $('loadtxt').textContent = `Loading operator ${(e.loaded / e.total * 100) | 0}%`; });
     const gunP = Promise.all(WEAPONS.map(w => glLoader.loadAsync(asset(w.file))));
     const rigP = Promise.all(RIGS.map(n => glLoader.loadAsync(asset('assets/chars/' + n + '.glb'))));
@@ -372,7 +381,7 @@ class Game {
     this.renderer.compile(this.scene, this.camera);
     this.ui.progress(1, 'Ready'); this.ui.loaded(); this.state = 'menu'; this.menuPose(); this.showScreen('menu');
     this.renderer.setAnimationLoop(() => this.frame());
-    window.__ready = true;
+    window.__ready = true; if (this.crashLowered) this.notice('Graphics lowered after a crash (set to LOW). You can raise them again in Settings.');
     // invite link: ?room=CODE opens the multiplayer screen and joins straight away
     const room = params.get('room');
     if (room) { $('btnMP').click(); $('joinCode').value = room.toUpperCase().slice(0, 5); this.mp.join(room); }
@@ -380,12 +389,14 @@ class Game {
   // v1.6 pipeline, built from the GRAPHICS tab: render (MSAA samples) -> AO -> bloom -> motion blur -> menu DOF -> output -> FXAA / SMAA
   setupPost() {
     const s = this.settings, r = this.renderer;
-    const msaa = s.aa === 'msaa4' ? 4 : s.aa === 'msaa2' ? 2 : 0;
+    let msaa = s.aa === 'msaa4' ? 4 : s.aa === 'msaa2' ? 2 : 0; if (IOS_WEB) msaa = 0; else if (PHONE_WEB) msaa = Math.min(msaa, 2); // v1.8.2: no MSAA targets on iPhone Safari (FXAA instead), 2x at most in phone browsers
+    const aa = IOS_WEB && s.aa.startsWith('msaa') ? 'fxaa' : s.aa;
     const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: msaa });
     const c = this.composer = new EffectComposer(r, rt);
     c.addPass(new RenderPass(this.scene, this.camera));
     if (s.ao) {
-      const ao = this.ao = new GTAOPass(this.scene, this.camera, innerWidth, innerHeight);
+      const half = PHONE_WEB, ao = this.ao = new GTAOPass(this.scene, this.camera, half ? innerWidth >> 1 : innerWidth, half ? innerHeight >> 1 : innerHeight);
+      if (half) { const ss = ao.setSize.bind(ao); ao.setSize = (w, h) => ss(Math.max(1, w >> 1), Math.max(1, h >> 1)); } // v1.8.2: half-resolution AO in phone browsers
       ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1.1, samples: this.tier === 'ultra' ? 24 : MOBILE ? (this.tier === 'high' ? 12 : 8) : 16, distanceFallOff: 1, screenSpaceRadius: false });
       ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: MOBILE ? 8 : 16 });
       ao.blendIntensity = 0.9; c.addPass(ao);
@@ -396,24 +407,37 @@ class Game {
     c.addPass(new OutputPass());
     this.gradePass = null; if (isHiTier(this.tier)) { const gp = this.gradePass = new ShaderPass(GradeShader); c.addPass(gp); if (this.vis) this.vis.gradePass(gp); } // v1.8.1 colour grade + vignette (High / Ultra)
     this.fxaa = null;
-    if (s.aa === 'fxaa') { this.fxaa = new ShaderPass(FXAAShader); c.addPass(this.fxaa); }
-    else if (s.aa === 'taa') c.addPass(new SMAAPass(innerWidth, innerHeight)); // WebGL has no real TAA: SMAA stands in (morphological AA, sharper than FXAA)
+    if (aa === 'fxaa') { this.fxaa = new ShaderPass(FXAAShader); c.addPass(this.fxaa); }
+    else if (aa === 'taa') c.addPass(new SMAAPass(innerWidth, innerHeight)); // WebGL has no real TAA: SMAA stands in (morphological AA, sharper than FXAA)
     // HDR: filmic ACES tone mapping; off = plain linear output
     r.toneMapping = s.hdr ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping; r.toneMappingExposure = s.hdr ? 1.0 : 0.9;
   }
   // quality tier moved (preset / texture quality): shadow box + light, grade pass, sun disc, decals, glass follow it live (the city / asset set needs a restart, see settings footer)
   tierChanged() { if (!this.sun) return; this.applyShadows(); this.applyEnv(); if (this.vis) this.vis.onMap(); this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.setupPost(); this.resize(); }
-  floorCap() { return MOBILE ? (this.tier === 'ultra' ? 3 : this.tier === 'high' ? 2 : 99) : 99; } // modelled floors per building on phones (full city detail at street level, textured shell above)
+  floorCap() { return IOS_WEB ? (isHiTier(this.tier) ? 2 : 99) : MOBILE ? (this.tier === 'ultra' ? 3 : this.tier === 'high' ? 2 : 99) : 99; } // modelled floors per building on phones (full city detail at street level, textured shell above)
   get tier() { return tierOfTexQ(this.settings.texQ); }
+  texCap() { return IOS_WEB ? (isHiTier(this.tier) ? 1024 : 1024) : PHONE_WEB ? (this.tier === 'ultra' ? 2048 : 1024) : 0; } // v1.8.2 glTF texture size cap (texcap.js)
+  gpuMem() { return gpuEstimate(this); }
+  // v1.8.2: textures / geometry of the previous map that the new one does not use leave the GPU (the objects keep their data
+  // and upload again if a later map needs them), so switching maps no longer stacks every map's textures in memory
+  gpuSets() { const t = new Set(), g = new Set(); this.scene.traverse(o => { if (o.geometry) g.add(o.geometry); if (o.material) for (const m of [].concat(o.material)) for (const v of Object.values(m)) if (v && v.isTexture && !v.isRenderTargetTexture) t.add(v); }); return { t, g }; }
+  releaseUnused(prev) { const now = this.gpuSets(); let n = 0; for (const t of prev.t) if (!now.t.has(t) && t !== this.scene.background) { t.dispose(); n++; } for (const g of prev.g) if (!now.g.has(g)) { g.dispose(); n++; } return n; }
+  armBoot() { if (!this.guardOn) return; this.bootFrames = 0; this.menuT0 = 0; try { localStorage.setItem(BOOT_KEY, String(Date.now())); } catch (e) {} this.booting = true; }
+  clearBoot() { if (!this.booting) return; this.booting = false; try { localStorage.removeItem(BOOT_KEY); } catch (e) {} }
+  bootTick() { // a mission that rendered 30 frames, or a menu that rendered for 12 s, came through: not a crash loop
+    if (this.state === 'playing') { if (++this.bootFrames >= 30) this.clearBoot(); }
+    else if (this.state === 'menu') { const n = performance.now(); if (!this.menuT0) this.menuT0 = n; else if (n - this.menuT0 > 12000) this.clearBoot(); }
+  }
+  notice(text) { let d = $('crashNote'); if (!d) { d = document.createElement('div'); d.id = 'crashNote'; document.body.appendChild(d); } d.textContent = text; d.className = 'on'; clearTimeout(this.noticeT); this.noticeT = setTimeout(() => d.className = '', 7000); }
   buildClass() { const t = this.tier; return t === 'low' ? 'low' : t === 'med' ? 'med' : 'hi'; } // low = shell city, med = lite city, hi = full city (needs the matching asset set)
   dynFloor() { const t = this.tier; return t === 'low' ? 0.5 : t === 'med' ? 0.6 : 0.75; } // v1.8.1: High / Ultra never go below 75 %
   pixelRatio() {
-    const t = this.tier, s = this.settings, cap = MOBILE ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 2 : 2.5) : t === 'ultra' ? 3 : t === 'low' ? 1 : 2;
+    const t = this.tier, s = this.settings, cap = IOS_WEB ? (t === 'low' ? 1.1 : t === 'ultra' ? 1.5 : 1.25) : PHONE_WEB ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 1.75 : 2) : MOBILE ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 2 : 2.5) : t === 'ultra' ? 3 : t === 'low' ? 1 : 2;
     return Math.max(0.35, Math.min(devicePixelRatio || 1, cap) * (s.renderScale || 1) * (s.dynRes ? Math.max(this.dynFloor(), this.dynScale || 1) : 1));
   }
   applyShadows() {
     const s = this.settings, r = this.renderer, q = s.shadowQ, on = q !== 'off';
-    let size = { low: 1024, medium: 2048, high: 4096, realtime: 4096 }[q] || 2048; if (MOBILE && this.tier !== 'ultra') size = Math.min(size, 2048);
+    let size = { low: 1024, medium: 2048, high: 4096, realtime: 4096 }[q] || 2048; if (MOBILE && (this.tier !== 'ultra' || PHONE_WEB)) size = Math.min(size, 2048); // v1.8.2: 2048 at most in phone browsers (iPhone too)
     const hiT = isHiTier(this.tier), ext = this.tier === 'ultra' ? 46 : hiT ? 54 : 62, sc = this.sun.shadow.camera; sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); this.shadowExt = ext;
     if (r.shadowMap.enabled !== on) { r.shadowMap.enabled = on; this.scene.traverse(o => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); }
     this.sun.castShadow = on; this.sun.shadow.mapSize.set(size, size); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
@@ -490,10 +514,12 @@ class Game {
   // v1.5 maps: rebuild the world for another map (solo, campaign, multiplayer host choice synced to clients)
   setMap(id) {
     id = MAP_BY_ID[id] ? id : 'city'; if (this.world.mapId === id) return false;
+    const prev = this.gpuSets();
     this.world.build({ lite: this.lite, lowShadow: this.tier === 'low', floorCap: this.floorCap(), map: id });
     if (this.vehicles) this.vehicles.setSpawns(this.world.vehicleSpawns);
     this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
     if (this.player && this.state === 'menu') { this.player.reset(this.world.playerSpawn); this.menuPose && this.menuPose(); }
+    this.releaseUnused(prev);
     return true;
   }
   applyEnv() {
@@ -612,6 +638,7 @@ class Game {
     this.player.pitch = THREE.MathUtils.clamp(this.player.pitch, -1.15, 1.2);
   }
   startGame() {
+    this.armBoot(); // a map that crashes on start counts too
     this.sfx.init(); this.setPlayerTint(this.opLook()); this.mpPaused = false; this.resetEarn();
     for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = [];
     this.vehicles.reset(); this.player.reset(this.world.playerSpawn); this.player.c.root.visible = true; this.pickups.clear(); this.pickups.placeSpots(this.world.medkitSpots); this.hud.weaponChanged(); this.hud.resetMatch();
@@ -840,6 +867,7 @@ class Game {
     const s = this.settings, post = s.ao || s.bloom || s.motionBlur || (s.aa && s.aa !== 'off') || (this.dof && this.dof.enabled);
     const inf = this.renderer.info; inf.autoReset = false; inf.reset(); // v1.8.1: count the whole frame (every pass), not just the last full-screen pass
     if (post) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (this.booting) this.bootTick();
     this.drawStat = inf.render.calls; this.triStat = inf.render.triangles;
   }
   renderOnce() { this.updateCamera(0.016); this.sfx.listener(this.camera); if (this.state === 'playing' || this.state === 'paused') this.hud.update(0.001); this.renderFrame(0.016); }
@@ -916,7 +944,7 @@ if (MOBILE && !NATIVE && !APP) {
     window.__fsRequested = (window.__fsRequested || 0) + 1; goFullscreenLandscape();
   }, { capture: true, passive: true });
   document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
-  if ('serviceWorker' in navigator && params.get('nosw') !== '1') addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(r => { window.__sw = r.scope; }).catch(e => { window.__swErr = String(e); }));
+  if ('serviceWorker' in navigator && params.get('nosw') !== '1') addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { window.__sw = r.scope; r.update().catch(() => {}); }).catch(e => { window.__swErr = String(e); }));
 }
 if (APP) {
   document.querySelectorAll('.appexit').forEach(b => { b.classList.remove('hidden'); b.onclick = () => { try { Neutralino.app.exit(); } catch (e) { window.close(); } }; });

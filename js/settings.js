@@ -2,6 +2,7 @@
 // to a key in game.settings (localStorage 'swat-settings') and applied live through Game.applySetting().
 import { cleanName } from './ui.js';
 import { TouchControls } from './touch.js';
+import { IOS_WEB as PHONE_IOS } from './assets.js';
 
 export const SET_DEFAULTS = {
   // graphics
@@ -199,7 +200,7 @@ export class SettingsUI {
       const b = e.target.closest('button'); if (!b || !r.contains(b)) return;
       const sg = b.closest('[data-k]');
       if (b.classList.contains('tg') || b.classList.contains('ck')) { this.set(b.dataset.k, !this.s[b.dataset.k]); return; }
-      if (sg && b.dataset.v !== undefined && sg !== b) { this.set(sg.dataset.k, b.dataset.v); return; }
+      if (sg && b.dataset.v !== undefined && sg !== b) { if (b.dataset.v === 'ultra' && (sg.dataset.k === 'gPreset' || sg.dataset.k === 'texQ') && this.ultraWarn(sg.dataset.k)) return; this.set(sg.dataset.k, b.dataset.v); return; }
     });
     r.addEventListener('input', (e) => { const t = e.target; if (t.classList.contains('sl')) this.set(t.dataset.k, parseFloat(t.value), t); });
     r.addEventListener('change', (e) => { const t = e.target; if (t.classList.contains('dd')) this.set(t.dataset.k, t.value); });
@@ -231,18 +232,30 @@ export class SettingsUI {
     $('calDz').textContent = `Deadzone Options · ${Math.round(s.joyDead * 100)}%`;
     this.stats(); this.drawPreview(); this.drawCalib();
   }
-  // footer: render size + a VRAM estimate (render targets, shadow map, textures by quality)
+  // v1.8.2: phones warn before ULTRA (it can run out of memory; iPhone Safari kills the page). Returns true while the warning is up.
+  ultraWarn(k) {
+    const g = this.g; if (!g.mobile || this.s[k] === 'ultra' || (new URLSearchParams(location.search).get('test') && !new URLSearchParams(location.search).get('warntest'))) return false;
+    let d = document.getElementById('ultraWarn'); if (!d) { d = document.createElement('div'); d.id = 'ultraWarn'; d.className = 'uwarn'; (document.getElementById('settings') || document.body).appendChild(d); }
+    const ios = PHONE_IOS;
+    d.innerHTML = `<div class="uwbox"><h3>SWITCH TO ULTRA?</h3><p>ULTRA uses much more memory${ios ? '. On iPhone it runs with reduced resolution, 2K shadows and no MSAA' : ''}. If your phone runs out of memory the game will restart and drop back to LOW.</p><div><button id="uwNo" type="button">CANCEL</button><button id="uwYes" type="button" class="primary">USE ULTRA</button></div></div>`;
+    d.hidden = false; $('uwNo').onclick = () => { d.hidden = true; }; $('uwYes').onclick = () => { d.hidden = true; this.set(k, 'ultra'); this.refresh && this.refresh(); };
+    return true;
+  }
+  // footer: render size + a GPU memory estimate measured from what is loaded (gpumem.js), against a safe budget for the device
   stats() {
     const g = this.g, r = g.renderer; if (!r || !$('sRend')) return;
     const w = Math.round(innerWidth * r.getPixelRatio()), h = Math.round(innerHeight * r.getPixelRatio()), s = this.s;
     const dyn = s.dynRes ? `Dynamic ${Math.round(g.dynFloor() * 100)}-100%, now ${Math.round((g.dynScale || 1) * 100)}%` : s.renderScale >= 0.999 ? 'Native 100%, dynamic off' : Math.round(s.renderScale * 100) + '% fixed, dynamic off';
     $('sRend').textContent = `Rendering at ${w}x${h} px · ${dyn} · ${g.tier.toUpperCase()}${g.loadedClass === 'hi' ? ' (HD pack)' : ''}`;
     const need = g.buildClass() !== g.loadedClass; if ($('sNote')) { $('sNote').hidden = !need; if (need && !this.rb) { this.rb = 1; $('sRestart').onclick = () => { g.saveSettings(); location.reload(); }; } }
-    const px = w * h, rts = (2 + (s.bloom ? 1.2 : 0) + (s.ao ? 2 : 0) + (s.motionBlur ? 2 : 0) + (s.aa === 'taa' ? 2 : s.aa === 'fxaa' ? 0.5 : 0)) * px * 8 * (s.aa.startsWith('msaa') ? (s.aa === 'msaa4' ? 2.5 : 1.7) : 1);
-    const sh = { off: 0, low: 1024, medium: 2048, high: 4096, realtime: 4096 }[s.shadowQ] ** 2 * 4;
-    const tex = { low: 0.55, medium: 0.9, high: 1.4, ultra: 1.9 }[s.texQ] * 1e9 * (g.mobile ? 0.45 : 1);
-    const gb = (rts + sh + tex + 0.35e9) / 1e9, cap = Math.max(2, navigator.deviceMemory || 4);
-    $('sVram').textContent = `${gb.toFixed(1)} GB / ${cap.toFixed(1)} GB`; $('sVramBar').style.width = Math.min(100, gb / cap * 100).toFixed(0) + '%';
+    const now = performance.now(); if (!this.memT || now - this.memT > 1000 || this.memK !== s.texQ + s.aa + s.ao + s.bloom + s.shadowQ) { this.memT = now; this.memK = s.texQ + s.aa + s.ao + s.bloom + s.shadowQ; try { this.mem = g.gpuMem(); } catch (e) { this.mem = null; } }
+    const m = this.mem; if (m) {
+      // a pending tier change (restart needed) moves the texture share: phone browsers load ~2x the texture memory on High / Ultra
+      const toHi = need && g.buildClass() === 'hi', proj = need && g.mobile && !PHONE_IOS ? m.texMB * (toHi ? 2.1 : 0.5) - m.texMB : 0;
+      const mb = m.totalMB + proj, budget = PHONE_IOS ? 600 : g.mobile ? Math.min(1500, Math.max(700, (navigator.deviceMemory || 4) * 190)) : Math.max(2048, (navigator.deviceMemory || 8) * 256);
+      $('sVram').textContent = `${(mb / 1024).toFixed(2)} GB${need ? ' after restart' : ''} / ${(budget / 1024).toFixed(1)} GB safe`; $('sVramBar').style.width = Math.min(100, mb / budget * 100).toFixed(0) + '%';
+      $('sVramBar').style.background = mb > budget ? '#e5484d' : mb > budget * 0.8 ? '#e8b931' : '';
+    }
     const v = g.voice; if ($('voiceStat')) $('voiceStat').textContent = v ? v.statusText() : '';
     if ($('sDriver') && g.sfx.ctx) $('sDriver').textContent = `AUDIO DRIVER: NATIVE SYSTEM · ${(g.sfx.ctx.sampleRate / 1000).toFixed(1)} kHz`;
   }

@@ -32,7 +32,7 @@ function mergeBody(body) {
     const k = par.uuid + '|' + o.material.uuid + '|' + (o.userData.glass ? 'g' : o.userData.bar ? 'b' : ''); if (!groups.has(k)) groups.set(k, { par, mat: o.material, list: [], ud: { glass: !!o.userData.glass, bar: !!o.userData.bar } }); groups.get(k).list.push(o); });
   for (const { par, mat, list, ud } of groups.values()) { if (list.length < 2) continue; const inv = par.matrixWorld.clone().invert();
     const geos = list.map(o => { const g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
-    const m = mergeGeometries(geos, false); if (!m) continue; const mesh = new THREE.Mesh(m, mat); mesh.name = list[0].name + '+'; if (ud.glass) mesh.userData.glass = true; if (ud.bar) mesh.userData.bar = true; for (const o of list) o.parent.remove(o); par.add(mesh); }
+    const m = mergeGeometries(geos, false); if (!m) continue; const mesh = new THREE.Mesh(m, mat); mesh.name = list[0].name + '+'; mesh.userData.ownGeo = true; /* v1.8.2: freed with the body (was leaking per map switch) */ if (ud.glass) mesh.userData.glass = true; if (ud.bar) mesh.userData.bar = true; for (const o of list) o.parent.remove(o); par.add(mesh); }
 }
 function normals(geo) { geo.computeVertexNormals(); const a = geo.attributes.normal.array; for (let i = 0; i < a.length; i += 3) if (!(Number.isFinite(a[i]) && Number.isFinite(a[i + 1]) && Number.isFinite(a[i + 2])) || (a[i] === 0 && a[i + 1] === 0 && a[i + 2] === 0)) { a[i] = 0; a[i + 1] = 1; a[i + 2] = 0; } geo.attributes.normal.needsUpdate = true; }
 
@@ -48,7 +48,7 @@ export class Vehicle {
   // build the visual from a car kit (per-vehicle materials + body geometry so it can dent / burn on its own)
   setKit(kit) {
     if (this.kit === kit && this.body) return; this.kit = kit; this.spec = SPECS[kit] || SPECS.police_car;
-    if (this.body) { this.root.remove(this.body); this.body.traverse(o => { if (o.isMesh && o.userData.ownGeo) o.geometry.dispose(); }); }
+    if (this.body) { this.root.remove(this.body); this.body.traverse(o => { if (o.isMesh && o.userData.ownGeo) o.geometry.dispose(); }); for (const [m] of this.mats || []) m.dispose(); }
     const src = this.g.world.kits[kit]; const body = src.clone(true); this.body = body; mergeBody(body); // ~45 meshes -> ~12 draw calls
     const mcache = new Map(); this.mats = []; this.glass = []; this.dentable = []; this.head = []; this.tail = [];
     body.traverse(o => {

@@ -1,6 +1,6 @@
 // Service worker: makes the game installable and caches the mobile asset set for fast reloads.
 // Paths are relative to the worker's location, so it works under any sub-path (e.g. /swat-shooter/).
-const CACHE = 'swat-v1.8.1';
+const CACHE = 'swat-v1.8.2';
 const BASE = new URL('./', self.location).href;
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'assets/ui/icon-192.png'];
 self.addEventListener('install', (e) => {
@@ -22,6 +22,7 @@ self.addEventListener('fetch', (e) => {
   }
   // desktop assets are not cached (too large); everything else: network first, cache as offline fallback
   if (/^assets\//.test(path)) return;
-  e.respondWith(fetch(req).then(res => { if (res.ok && res.status === 200) { const cl = res.clone(); caches.open(CACHE).then(c => c.put(req, cl)); } return res; })
+  // v1.8.2: revalidate code with the server (ETag) so index.html, js and css never mix versions from the HTTP cache
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok && res.status === 200) { const cl = res.clone(); caches.open(CACHE).then(c => c.put(req, cl)); } return res; })
     .catch(() => caches.match(req).then(r => r || caches.match(new URL('index.html', BASE).href))));
 });

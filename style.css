@@ -1478,3 +1478,12 @@ body.mobile.driving #healthbox { display: none !important; } /* the car HUD owns
 #settings.s16 .snote button { margin-left: 6px; background: #ffd21c; color: #111; border: 0; padding: 3px 9px; font-weight: 700; font-size: 13px; }
 #settings.s16 .sfoot #sRend { flex: 0 1 36%; font-size: 12px; line-height: 1.15; } #settings.s16 .snote { font-size: 12px !important; } #settings.s16 .sfoot .fck span { font-size: 12px; }
 #settings.s16 .snote button { white-space: nowrap; }
+#crashNote { position: fixed; left: 50%; top: 14px; transform: translate(-50%, -20px); z-index: 9999; max-width: 86vw; padding: 10px 16px; border-radius: 8px; background: rgba(20, 22, 26, 0.94); border: 1px solid #e8b931; color: #ffe9a8; font: 600 14px/1.3 'Rajdhani', sans-serif; letter-spacing: 0.02em; opacity: 0; pointer-events: none; transition: opacity 0.3s, transform 0.3s; } #crashNote.on { opacity: 1; transform: translate(-50%, 0); }
+.uwarn { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.6); }
+.uwarn[hidden] { display: none; }
+.uwarn .uwbox { width: min(460px, 86vw); padding: 16px 18px; border-radius: 10px; background: #15181d; border: 1px solid #e8b931; color: #e8e8e8; font: 500 14px/1.35 'Rajdhani', sans-serif; }
+.uwarn h3 { margin: 0 0 6px; color: #ffd75e; font: 600 20px 'Teko', sans-serif; letter-spacing: 0.04em; }
+.uwarn p { margin: 0 0 12px; }
+.uwarn .uwbox > div { display: flex; gap: 10px; justify-content: flex-end; }
+#ultraWarn.uwarn button { min-width: 110px; padding: 8px 12px; border-radius: 6px; border: 1px solid #555; background: #22262c; color: #fff; font: 600 14px 'Rajdhani', sans-serif;; display: inline-block !important; width: auto !important; height: auto !important; }
+#ultraWarn.uwarn button.primary { background: #e8b931; color: #111; border-color: #e8b931; }

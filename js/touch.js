@@ -11,7 +11,7 @@ export function isTouchDevice() {
   return touch && (matchMedia('(pointer: coarse)').matches || uaMobile);
 }
 // iPhone / iPad (iPadOS reports itself as a Mac with touch)
-export function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+export function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || ((navigator.platform === 'MacIntel' || /Macintosh/.test(navigator.userAgent)) && navigator.maxTouchPoints > 1); }
 export function isStandalone() { return matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
 export function fullscreenSupported() { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); }
 export function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }

@@ -2,6 +2,12 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v1.8.2 iPhone crash fix
+- iPhone / iPad Safari: the page could be killed on load ("A problem repeatedly occurred") on High / Ultra because it ran out of memory. iOS now always uses the light asset set (textures up to 1K), pixel ratio up to 1.5 (Ultra) / 1.25 (High), 2K shadows, no MSAA (FXAA), half-resolution AO and 2 modelled floors per building: about 0.4 GB estimated instead of 1.2 GB.
+- Crash guard: if the game was killed while loading, the next start drops to LOW and says so. `?quality=low` (or medium / high / ultra) in the address is saved too.
+- Phone browsers on Ultra use less memory too (2x pixel ratio, 2x MSAA, half-res AO, 2K shadows, 1K sky): about 0.86 GB instead of 1.2 GB.
+- Map switches free the previous map's textures and meshes (no more growth per switch). The VRAM bar now measures what is loaded, and phones ask before switching to ULTRA.
+
 ## v1.8.1 graphics that really apply
 - Texture quality now decides the detail level (not the device): HIGH / ULTRA load the full-detail city, full props and cars and 2K ground textures; LOW / MED keep the light set. Changing it shows a RESTART note.
 - Dynamic resolution is off on High / Ultra (and never below 75% if you turn it on); the footer shows the real render size.
