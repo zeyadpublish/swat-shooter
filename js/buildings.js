@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Box } from './physics.js';
+import { STYLES } from './arch.js';
 
 const T = 0.3;          // wall thickness
 const FH = 3.2;         // floor-to-floor height
@@ -15,7 +16,7 @@ const STEPS = 9, RISE = FH / STEPS, TREAD = 0.42, SW = 1.4; // stairs: 9 risers 
 const glowMats = new Map();
 function glowMat(base) {
   if (glowMats.has(base)) return glowMats.get(base);
-  const m = base.clone(); m.emissive = new THREE.Color(1, 0.97, 0.92); m.emissiveIntensity = 0.75;
+  const m = base.clone(); m.emissive = new THREE.Color(1, 0.92, 0.80); m.emissiveIntensity = 0.42;
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float glow;\nvarying float vGlow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow * diffuseColor.rgb;');
@@ -41,9 +42,10 @@ class Batch { // merged box geometry per material
     g.setAttribute('glow', new THREE.BufferAttribute(gl, 1));
     if (!this.parts.has(mat)) this.parts.set(mat, []); this.parts.get(mat).push(g);
   }
+  addGeo(mat, g) { if (!this.parts.has(mat)) this.parts.set(mat, []); this.parts.get(mat).push(g); }
   flush(group, meshes) {
     for (const [mat, list] of this.parts) {
-      const g = mergeGeometries(list, false); list.forEach(q => q.dispose());
+      const g = mergeGeometries(list.map(q => (q.index ? q.toNonIndexed() : q)), false); list.forEach(q => q.dispose());
       const m = new THREE.Mesh(g, glowMat(mat)); m.castShadow = true; m.receiveShadow = true; group.add(m); meshes.push(m);
     }
     this.parts.clear();
@@ -65,7 +67,7 @@ function wall(B, W, mat, axis, a0, a1, fix0, fix1, y0, y1, openings, kind = 'con
   }
 }
 function piece(B, W, mat, x0, y0, z0, x1, y1, z1, kind = 'concrete', collide = true, tile = 2) {
-  B.add(mat, x0, y0, z0, x1, y1, z1, tile);
+  if (mat !== B.hide) B.add(mat, x0, y0, z0, x1, y1, z1, tile); // v2.0: the exterior shell is drawn by arch.js (extruded walls with real openings); only colliders are kept here
   if (collide) W.boxes.push(new Box(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1), kind));
 }
 // floor slab with rectangular holes (stairwells): split into strips around the holes
@@ -118,40 +120,38 @@ export function enterable(W, spec) {
   const { x0, z0, x1, z1 } = spec, floors = spec.floors || 2, base = spec.base ?? 0.15;
   const B = new Batch({ x0: x0 + T, z0: z0 + T, x1: x1 - T, z1: z1 - T, top: base + floors * FH });
   const ext = W.pbr(spec.extSet || 'concrete_floor_worn_001', { color: spec.color ?? 0xf0e4cc, roughness: 1, normal: 1.2, env: 1.3 });
-  const intr = W.pbr(spec.inSet || 'concrete_floor_worn_001', { color: spec.inner ?? 0xf2eee6, roughness: 1, normal: 0.8, env: 1.4 });
+  const intr = W.pbr(spec.inSet || 'acg_plaster', { color: spec.inner ?? 0xd8d0c0, roughness: 1, normal: 0.8, env: 1.4 });
+  const extHide = ext.clone(); B.hide = extHide; // never drawn
   const flo = W.pbr('square_concrete_pavers', { color: 0xc8c0b4 });
   const trim = W.pbr('concrete_floor_worn_001', { color: 0x8a847a });
   const steel = W.pbr('rusty_metal_02', { color: 0x3c3c3c });
   const top = base + floors * FH;
-  // ---- exterior walls with doors (ground) and windows (every floor)
+  // ---- exterior walls with doors (ground) and windows (every floor): colliders here, visuals from arch.js (same opening list)
   const sides = {
     n: { axis: 'x', a0: x0, a1: x1, f0: z0, f1: z0 + T }, s: { axis: 'x', a0: x0, a1: x1, f0: z1 - T, f1: z1 },
     w: { axis: 'z', a0: z0 + T, a1: z1 - T, f0: x0, f1: x0 + T }, e: { axis: 'z', a0: z0 + T, a1: z1 - T, f0: x1 - T, f1: x1 },
   };
+  const styleName = spec.style || 'stucco', ST = STYLES[styleName] || STYLES.stucco, allOps = { n: [], s: [], e: [], w: [] }, ww = Math.min(ST.ww, 1.4) + 0.2;
   for (const [k, s] of Object.entries(sides)) {
     for (let f = 0; f < floors; f++) {
       const yb = base + f * FH, yt = yb + FH;
       const ops = [];
-      if (f === 0) for (const d of (spec.doors || []).filter(d => d.side === k)) ops.push({ a: d.at - (d.w || 2.4) / 2, b: d.at + (d.w || 2.4) / 2, y0: yb - 1, y1: yb + 2.5 });
+      if (f === 0) for (const d of (spec.doors || []).filter(d => d.side === k)) ops.push({ k: 'door', arch: !!ST.arch, steel: styleName === 'military', a: d.at - (d.w || 2.4) / 2, b: d.at + (d.w || 2.4) / 2, y0: yb - 1, y1: yb + 2.5 });
       const L = s.a1 - s.a0, n = Math.max(1, Math.floor(L / 3.6));
       for (let i = 0; i < n; i++) {
         const c = s.a0 + (i + 0.5) * L / n;
         if (ops.some(o => c + 0.8 > o.a - 0.4 && c - 0.8 < o.b + 0.4)) continue;
         if ((spec.blind || []).some(bl => bl.side === k && bl.f === f && Math.abs(bl.at - c) < 1.4)) continue;
-        ops.push({ a: c - 0.7, b: c + 0.7, y0: yb + 1.0, y1: yb + 2.25 });
+        ops.push({ k: 'win', arch: !!ST.arch, bars: styleName === 'military', a: c - ww / 2, b: c + ww / 2, y0: yb + 0.95, y1: yb + 0.95 + Math.max(1.35, ST.wh + 0.15) });
       }
-      wall(B, W, ext, s.axis, s.a0, s.a1, s.f0, s.f1, yb, yt - (f === floors - 1 ? 0 : 0), ops);
-      // window sills / lintels (dark trim, no collider)
-      for (const o of ops) if (o.y0 > yb) {
-        if (s.axis === 'x') { B.add(trim, o.a - 0.08, o.y0 - 0.08, s.f0 - 0.06, o.b + 0.08, o.y0, s.f1 + 0.06); B.add(trim, o.a - 0.08, o.y1, s.f0 - 0.04, o.b + 0.08, o.y1 + 0.12, s.f1 + 0.04); }
-        else { B.add(trim, s.f0 - 0.06, o.y0 - 0.08, o.a - 0.08, s.f1 + 0.06, o.y0, o.b + 0.08); B.add(trim, s.f0 - 0.04, o.y1, o.a - 0.08, s.f1 + 0.04, o.y1 + 0.12, o.b + 0.08); }
-      }
+      wall(B, W, extHide, s.axis, s.a0, s.a1, s.f0, s.f1, yb, yt, ops);
+      allOps[k].push(...ops.map(o => ({ ...o, y0: o.k === 'door' ? Math.max(0, o.y0) : o.y0 })));
     }
-    // floor band + parapet
-    for (let f = 1; f <= floors; f++) { const y = base + f * FH; if (s.axis === 'x') B.add(trim, s.a0 - 0.05, y - 0.22, s.f0 - 0.05, s.a1 + 0.05, y, s.f1 + 0.05); else B.add(trim, s.f0 - 0.05, y - 0.22, s.a0, s.f1 + 0.05, y, s.a1); }
-    if (s.axis === 'x') piece(B, W, ext, s.a0, top, s.f0, s.a1, top + 1.05, s.f1); else piece(B, W, ext, s.f0, top, s.a0, s.f1, top + 1.05, s.a1);
-    if (s.axis === 'x') B.add(trim, s.a0 - 0.06, top + 1.05, s.f0 - 0.06, s.a1 + 0.06, top + 1.17, s.f1 + 0.06); else B.add(trim, s.f0 - 0.06, top + 1.05, s.a0 - 0.06, s.f1 + 0.06, top + 1.17, s.a1 + 0.06);
+    // parapet collider (drawn by arch.js)
+    if (s.axis === 'x') piece(B, W, extHide, s.a0, top, s.f0, s.a1, top + 1.05, s.f1); else piece(B, W, extHide, s.f0, top, s.a0, s.f1, top + 1.05, s.a1);
   }
+  W.arch.enterableExterior({ x0, z0, x1, z1, floors, style: styleName, color: spec.color }, allOps, base, top, B, intr, T);
+  for (const g of B.skin || []) B.addGeo(intr, g);
   // ---- ground floor
   B.add(flo, x0 + T, base - 0.02, z0 + T, x1 - T, base + 0.01, z1 - T, 3);
   // ---- stairs per level (level f -> f+1), slab holes + rails above
@@ -165,7 +165,8 @@ export function enterable(W, spec) {
   });
   for (let f = 1; f <= floors; f++) {
     const y = base + f * FH; const hs = holes[f] || [];
-    slab(B, W, f === floors ? ext : intr, x0 + T, z0 + T, x1 - T, z1 - T, y, hs);
+    slab(B, W, intr, x0 + T, z0 + T, x1 - T, z1 - T, y, hs); // v2.0: plaster ceiling; the gravel roof is a thin cap on top
+    if (f === floors) piece(B, W, W.arch.roofMat, x0 + T, y, z0 + T, x1 - T, y + 0.05, z1 - T, 'concrete', false, 3);
     hs.forEach((h, i) => { const st = spec.stairs[f - 1]; holeRail(B, W, steel, h, y, st.dir); });
   }
   // ---- interior partition (each floor) with door gaps

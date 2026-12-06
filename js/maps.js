@@ -112,27 +112,10 @@ export function buildDesert(W) {
   // ---- solid flat-roof mud houses (collider = whole volume) with parapet, door, windows and roof beams
   const house = (x0, z0, x1, z1, h, ci = 0, o = {}) => {
     const mat = P[ci % P.length];
-    M.box(mat, x0, 0, z0, x1, h, z1, { tile: 3, collide: o.collide !== false });
-    const pt = 0.25, ph = 0.55; // parapet
-    M.box(mat, x0, h, z0, x1, h + ph, z0 + pt, { tile: 3, collide: false }); M.box(mat, x0, h, z1 - pt, x1, h + ph, z1, { tile: 3, collide: false });
-    M.box(mat, x0, h, z0 + pt, x0 + pt, h + ph, z1 - pt, { tile: 3, collide: false }); M.box(mat, x1 - pt, h, z0 + pt, x1, h + ph, z1 - pt, { tile: 3, collide: false });
-    if (o.bare) return;
-    D.desertHouse(x0, z0, x1, z1, h, o, { woodDk, trim: trimM, shutters: shutM, dark, brass, iron: ironM });
-    const faces = [['x', z1, 1, x0, x1], ['x', z0, -1, x0, x1], ['z', x1, 1, z0, z1], ['z', x0, -1, z0, z1]];
-    faces.forEach(([ax, f, sgn, a0, a1], fi) => {
-      const L = a1 - a0, n = Math.max(1, Math.floor(L / 3.2));
-      for (let i = 0; i < n; i++) {
-        const c = a0 + (i + 0.5) * L / n, door = fi === (o.door ?? 0) && i === (n / 2 | 0);
-        const rows = door ? [[0, 2.2, 0.62]] : [[1.4, 2.3, 0.45]]; if (h > 4.6) rows.push([4.2, 5.1, 0.45]);
-        for (const [y0, y1, hw] of rows) {
-          if (ax === 'x') M.box(dark, c - hw, y0, f - (sgn > 0 ? 0.02 : 0.04), c + hw, y1, f + (sgn > 0 ? 0.04 : 0.02), { collide: false, shadow: false });
-          else M.box(dark, f - (sgn > 0 ? 0.02 : 0.04), y0, c - hw, f + (sgn > 0 ? 0.04 : 0.02), y1, c + hw, { collide: false, shadow: false });
-          if (y0 > 0) { if (ax === 'x') M.box(woodDk, c - hw - 0.08, y1, f - 0.06 * -sgn, c + hw + 0.08, y1 + 0.12, f + 0.08 * sgn, { collide: false, shadow: false }); else M.box(woodDk, f - 0.06 * -sgn, y1, c - hw - 0.08, f + 0.08 * sgn, y1 + 0.12, c + hw + 0.08, { collide: false, shadow: false }); }
-        }
-      }
-      // protruding roof beams (vigas)
-      if (fi < 2 && !lite) for (let u = a0 + 0.8; u < a1 - 0.5; u += 1.4) M.box(woodDk, u - 0.08, h - 0.45, Math.min(f, f + 0.35 * sgn), u + 0.08, h - 0.3, Math.max(f, f + 0.35 * sgn), { collide: false, shadow: false });
-    });
+    if (o.bare) { M.box(mat, x0, 0, z0, x1, h, z1, { tile: 3, collide: o.collide !== false }); return; }
+    const fl = h > 4.6 ? 2 : 1; // v2.0: arch.js adobe house: extruded walls with arched openings, frames, shutters, plinth, vigas
+    W.arch.building(x0, z0, x1, z1, fl, 'adobe', ((x0 * 7 + z1 * 3) | 0) + ci * 5 + 3, o.collide !== false, { H: h, FH: h / fl, color: [0xe8cfa6, 0xd9b98c, 0xf0dcc0, 0xc9a47a][ci % 4], door: o.door ?? 0, kit: 'desert' });
+    D.desertRoof(x0, z0, x1, z1, h, { trim: trimM });
   };
   // ---- low compound walls
   const wall = (x0, z0, x1, z1, h = 2.2, ci = 1) => { M.box(P[ci], x0, 0, z0, x1, h, z1, { tile: 3 }); M.box(woodDk, x0 - 0.03, h, z0 - 0.03, x1 + 0.03, h + 0.08, z1 + 0.03, { collide: false, shadow: false }); };
@@ -150,11 +133,11 @@ export function buildDesert(W) {
   };
   // ================= layout (arena +-46, crossroads at the centre)
   // enterable buildings (clay plaster)
-  enterable(W, { x0: -32, z0: -34, x1: -16, z1: -20, floors: 2, base: 0, color: 0xe2c49a, inner: 0xeadcc4, extSet: 'clay_plaster', inSet: 'clay_plaster',
+  enterable(W, { x0: -32, z0: -34, x1: -16, z1: -20, floors: 2, base: 0, color: 0xe2c49a, inner: 0xeadcc4, style: 'adobe', extSet: 'clay_plaster', inSet: 'clay_plaster',
     doors: [{ side: 's', at: -20 }, { side: 'e', at: -27 }, { side: 'w', at: -24 }], stairs: [{ x: -31.0, z: -33.2, dir: 'z+' }, { x: -17.0, z: -21.2, dir: 'z-' }], split: 'x', splitAt: -24, splitDoors: [-30.5, -23.5] });
-  enterable(W, { x0: 10, z0: -32, x1: 26, z1: -20, floors: 1, base: 0, color: 0xd6b48a, inner: 0xeadcc4, extSet: 'clay_plaster', inSet: 'clay_plaster',
+  enterable(W, { x0: 10, z0: -32, x1: 26, z1: -20, floors: 1, base: 0, color: 0xd6b48a, inner: 0xeadcc4, style: 'adobe', extSet: 'clay_plaster', inSet: 'clay_plaster',
     doors: [{ side: 's', at: 14 }, { side: 's', at: 22 }, { side: 'w', at: -26 }], stairs: [{ x: 25.0, z: -31.2, dir: 'z+' }] });
-  enterable(W, { x0: 12, z0: 14, x1: 28, z1: 28, floors: 2, base: 0, color: 0xf0dcbc, inner: 0xeadcc4, extSet: 'clay_plaster', inSet: 'clay_plaster',
+  enterable(W, { x0: 12, z0: 14, x1: 28, z1: 28, floors: 2, base: 0, color: 0xf0dcbc, inner: 0xeadcc4, style: 'adobe', extSet: 'clay_plaster', inSet: 'clay_plaster',
     doors: [{ side: 'n', at: 16 }, { side: 'n', at: 24 }, { side: 'w', at: 17.5 }], stairs: [{ x: 27.0, z: 27.2, dir: 'z-' }, { x: 13.0, z: 15.2, dir: 'z+' }], split: 'z', splitAt: 21, splitDoors: [16.5, 23.5] });
   // houses
   house(-44, -44, -36, -36, 4.2, 0); house(-12, -44, -4, -38, 3.6, 2, { door: 0 }); house(32, -44, 44, -34, 5.4, 1, { door: 0 }); house(32, -24, 42, -12, 4, 3, { door: 3 });
@@ -198,7 +181,7 @@ export function buildDesert(W) {
     ...(lite ? [] : [[-55, -40, 1, 1.2, false], [55, 30, 2, 1.1, false], [-52, 20, 3, 1.3, false], [30, -55, 0.4, 1.2, false], [-10, 55, 2.2, 1.1, false], [58, -12, 1.7, 1.25, false]])]);
   D.flush(); M.flush();
   // warm desert light and haze
-  Object.assign(W.env, { sun: 0xffd9a6, sunI: 3.6, fogD: 0.011, fogTint: 0xd9c19a, hemiSky: 0xf4dcb8, hemiGround: 0x8c6a46, hemiI: 0.5, envI: 0.65, bgI: 0.85, minimap: { bg: '#8a7656', roads: false, hi: '#d8c09a', lo: '#b49a74' } });
+  Object.assign(W.env, { sun: 0xffd9a6, sunI: 3.6, fogD: 0.011, fogTint: 0xd9c19a, hemiSky: 0xf4dcb8, hemiGround: 0x9c7a52, hemiI: 0.6, envI: 0.75, bgI: 0.85, minimap: { bg: '#8a7656', roads: false, hi: '#d8c09a', lo: '#b49a74' } });
   W.playerSpawn = V(0, 4);
   W.medkitSpots = [V(-20, -27), V(18, -26), V(20, 21), V(-20, 4), V(36, 4)];
   W.enemySpawns = [[-40, -40], [-20, -42], [0, -42], [24, -40], [42, -30], [42, -6], [42, 6], [42, 28], [24, 42], [0, 42], [-22, 42], [-42, 26], [-42, 4], [-42, -16], [-6, -30]].map(([x, z]) => V(x, z));
@@ -241,6 +224,18 @@ export function buildBase(W) {
     for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(w / 2 + 0.6, 0.2, z1 - z0 + 0.6); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 6); g.translate(s * (w / 4), 0, 0); g.rotateZ(-s * 0.32); g.translate(cx, H + w / 4 * Math.tan(0.32) - 0.05, (z0 + z1) / 2); M.add(roofM, g); }
     collider(W, x0, H, z0, x1, H + 0.3, z1, 'metal');
     for (let z = z0 + 3; z < z1 - 1; z += 4) M.box(steel, x0 + t, H - 0.4, z - 0.12, x1 - t, H - 0.15, z + 0.12, { collide: false, shadow: false });
+    // v2.0 detail: concrete plinth, steel columns + stiffener, clerestory glazing, door tracks, ridge cap, gutters
+    const AR = W.arch, cdk = flat(0x6c7068, { r: 0.7, m: 0.5 }), cc = conc;
+    M.box(cc, x0 - 0.2, 0, z0 - 0.2, x1 + 0.2, 0.45, z0, { collide: false, tile: 3 }); M.box(cc, x0 - 0.2, 0, z0, x0, 0.45, z1, { collide: false, tile: 3 }); M.box(cc, x1, 0, z0, x1 + 0.2, 0.45, z1, { collide: false, tile: 3 });
+    for (let z = z0 + 2; z < z1 - 1; z += 4) { M.box(cdk, x0 - 0.12, 0.45, z - 0.15, x0, H, z + 0.15, { collide: false, shadow: false }); M.box(cdk, x1, 0.45, z - 0.15, x1 + 0.12, H, z + 0.15, { collide: false, shadow: false }); }
+    for (let x = x0 + 2; x < x1 - 1; x += 4) M.box(cdk, x - 0.15, 0.45, z0 - 0.12, x + 0.15, H, z0, { collide: false, shadow: false });
+    for (const yy of [3.6]) { M.box(cdk, x0 - 0.1, yy, z0 - 0.1, x1 + 0.1, yy + 0.14, z0, { collide: false, shadow: false }); M.box(cdk, x0 - 0.1, yy, z0, x0, yy + 0.14, z1, { collide: false, shadow: false }); M.box(cdk, x1, yy, z0, x1 + 0.1, yy + 0.14, z1, { collide: false, shadow: false }); }
+    if (!lite) { for (let z = z0 + 3; z < z1 - 4; z += 4) { for (const sx of [x0, x1]) { const o = sx === x0 ? -0.06 : 0.0; M.add(AR.glass, new THREE.BoxGeometry(0.06, 1.0, 2.4).translate(sx + o, 5.5, z + 0.9), false); } }
+      for (let x = x0 + 3; x < x1 - 2; x += 4) M.add(AR.glass, new THREE.BoxGeometry(2.4, 1.0, 0.06).translate(x + 0.9, 5.5, z0 - 0.06), false); }
+    M.box(cdk, x0 + 2.9, 0.0, z1 - 0.6, x0 + 3.1, 5.4, z1, { collide: false, shadow: false }); M.box(cdk, x1 - 3.1, 0.0, z1 - 0.6, x1 - 2.9, 5.4, z1, { collide: false, shadow: false });
+    M.box(cdk, x0 + 3, 5.4, z1 - 0.7, x1 - 3, 5.55, z1, { collide: false, shadow: false });
+    M.box(cdk, cx - 0.3, H + 0.55, z0 - 0.3, cx + 0.3, H + 0.75, z1 + 0.3, { collide: false, shadow: false });
+    for (const sx of [x0 - 0.35, x1 + 0.05]) M.box(cdk, sx, H - 0.1, z0 - 0.2, sx + 0.3, H + 0.08, z1 + 0.3, { collide: false, shadow: false });
   };
   hangar(-33, -44, -13, -26); hangar(13, -44, 33, -26);
   // ---- watchtowers (corner): legs, platform, rails, roof, climbable stairs
@@ -258,9 +253,9 @@ export function buildBase(W) {
   };
   tower(-40, -40, 1); tower(40, -40, -1); tower(-40, 40, 1); tower(40, 40, -1);
   // ---- barracks (enterable) + HQ
-  enterable(W, { x0: -38, z0: 14, x1: -22, z1: 26, floors: 2, base: 0, color: 0xc8c0a0, inner: 0xe8e4d8,
+  enterable(W, { x0: -38, z0: 14, x1: -22, z1: 26, floors: 2, base: 0, style: 'military', color: 0xc8c0a0, inner: 0xe8e4d8,
     doors: [{ side: 'n', at: -34 }, { side: 'e', at: 20 }, { side: 's', at: -26 }], stairs: [{ x: -37.0, z: 25.2, dir: 'z-' }, { x: -23.0, z: 15.2, dir: 'z+' }], split: 'x', splitAt: -30, splitDoors: [17.5, 22.5] });
-  enterable(W, { x0: 18, z0: 14, x1: 34, z1: 26, floors: 1, base: 0, color: 0xb8b496, inner: 0xe8e4d8,
+  enterable(W, { x0: 18, z0: 14, x1: 34, z1: 26, floors: 1, base: 0, style: 'military', color: 0xb8b496, inner: 0xe8e4d8,
     doors: [{ side: 'n', at: 22 }, { side: 'n', at: 30 }, { side: 'w', at: 20 }], stairs: [{ x: 33.0, z: 25.2, dir: 'z-' }] });
   // ---- helipad (south-centre) with markings
   const padTex = canvasTex(512, 512, (x, w, h) => {
@@ -279,6 +274,7 @@ export function buildBase(W) {
   W.prop('suv_olive', '.', 40, 8, Math.PI, { kind: 'metal' }); W.prop('pickup_olive', '.', 36.5, 10, Math.PI + 0.1, { kind: 'metal' });
   if (!lite) W.prop('suv_burnt', '.', -25, -34, Math.PI / 2, { kind: 'metal' }); // inside the west hangar
   W.prop('suv_olive', '.', 25, -33, -Math.PI / 2 + 0.2, { kind: 'metal' });
+  W.prop('mil_mrap', '.', 45, 13, Math.PI - 0.15, { kind: 'metal' }); W.prop('mil_truck', '.', 40, 20, Math.PI + 0.1, { kind: 'metal' }); // v2.0: MRAP + cargo truck in the motor pool
   for (const [x, z] of [[-4, -38], [4, -38]]) { const g = new THREE.CylinderGeometry(1.5, 1.5, 6, 18); g.rotateZ(Math.PI / 2); g.translate(x, 1.7, z); const tm = new THREE.Mesh(g, W.pbr('rusty_metal_02', { color: 0xd8d4c8 }).clone()); tm.castShadow = tm.receiveShadow = true; W.group.add(tm); collider(W, x - 3, 0, z - 1.5, x + 3, 3.2, z + 1.5, 'metal');
     W.addBrk({ cls: 'tank', explosive: true, meshes: [tm], box: W.boxes[W.boxes.length - 1], x, y: 0, z, rot: 0, hw: 3, hd: 1.5, h: 3.2, kind: 'metal' }); } // v1.8: fuel tanks explode
   // ---- defensive positions
@@ -295,7 +291,7 @@ export function buildBase(W) {
   palms(W, lite ? [] : [[-8, 22, 0.4, 0.9], [8, 22, 2.2, 0.95]]);
   D.base(); // v1.9 base furniture
   M.flush();
-  Object.assign(W.env, { sun: 0xfff2e0, sunI: 3.3, fogD: 0.0085, fogTint: 0xc6c4b8, hemiSky: 0xc8d4dc, hemiGround: 0x5a5040, hemiI: 0.42, envI: 0.75, bgI: 0.9, minimap: { bg: '#5a5444', roads: false, hi: '#9a9a8a', lo: '#7a7462' } });
+  Object.assign(W.env, { sun: 0xfff2e0, sunI: 3.3, fogD: 0.0085, fogTint: 0xc6c4b8, hemiSky: 0xc8d4dc, hemiGround: 0x7a6e5c, hemiI: 0.55, envI: 0.85, bgI: 0.9, minimap: { bg: '#5a5444', roads: false, hi: '#9a9a8a', lo: '#7a7462' } });
   W.playerSpawn = V(0, 6);
   W.medkitSpots = [V(-25, -30), V(25, -30), V(-30, 20), V(26, 20), V(0, 26)];
   W.enemySpawns = [[-42, -30], [-42, -14], [-43.5, 12], [-42, 30], [-26, 42], [-14, 42], [14, 42], [26, 42], [42, 30], [42, 0], [42, -24], [0, -42], [-10, -30], [10, -18]].map(([x, z]) => V(x, z));

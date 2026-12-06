@@ -10,9 +10,9 @@ import { Box } from './physics.js';
 const TAU = Math.PI * 2;
 const rng = (seed) => { let s = (seed * 9301 + 49297) % 233280; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); };
 let SIGN = null;
-const SIGNS = [['PHARMACY', '#1d6b4a', '#f2f2ea'], ['CAFE', '#3a2a22', '#f2d9a0'], ['PIZZA', '#a4261c', '#fff2cc'], ['MINI MARKET', '#1d3f6b', '#f2f2ea'], ['BARBER', '#222', '#f2f2ea'], ['HARDWARE', '#b0701c', '#1a1a1a'], ['BANK', '#26405a', '#e8d9a0'], ['DELI', '#6b1d2a', '#f2e6d0'],
+export const SIGNS = [['PHARMACY', '#1d6b4a', '#f2f2ea'], ['CAFE', '#3a2a22', '#f2d9a0'], ['PIZZA', '#a4261c', '#fff2cc'], ['MINI MARKET', '#1d3f6b', '#f2f2ea'], ['BARBER', '#222', '#f2f2ea'], ['HARDWARE', '#b0701c', '#1a1a1a'], ['BANK', '#26405a', '#e8d9a0'], ['DELI', '#6b1d2a', '#f2e6d0'],
   ['LAUNDRY', '#2a6b7a', '#f2f2ea'], ['BOOKS', '#3d3a2a', '#e8d9a0'], ['NOODLES', '#a4261c', '#f6e6a8'], ['PAWN', '#1a1a1a', '#e8c040'], ['BAKERY', '#d9b87a', '#4a2a14'], ['TAILOR', '#5a2a5a', '#f2e6f2'], ['ELECTRONICS', '#1a3a5a', '#7ad0ff'], ['HOTEL', '#4a1a1a', '#f2d9a0']];
-function signMat() {
+export function signMat() {
   if (SIGN) return SIGN;
   const c = document.createElement('canvas'); c.width = 512; c.height = 512; const x = c.getContext('2d');
   SIGNS.forEach(([t, bg, fg], i) => { const cx = (i % 2) * 256, cy = Math.floor(i / 2) * 64; x.fillStyle = bg; x.fillRect(cx, cy, 256, 64); x.strokeStyle = fg; x.lineWidth = 2; x.strokeRect(cx + 4, cy + 4, 248, 56);
@@ -21,13 +21,13 @@ function signMat() {
   return (SIGN = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, metalness: 0.1 }));
 }
 let AWN = null;
-function awningMats() {
+export function awningMats() {
   if (AWN) return AWN;
   const mk = (a, b) => { const t = canvasTex(64, 8, (x, w, h) => { for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? b : a; x.fillRect(i * 8, 0, 8, h); } }); t.repeat.set(2, 1); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, side: THREE.DoubleSide }); };
   return (AWN = [mk('#b33a2a', '#eee6d6'), mk('#2f5f8a', '#eee6d6'), mk('#3e6b45', '#e8e0c8'), mk('#c9a23a', '#3a2a1a'), mk('#222', '#d0c8b8')]);
 }
 // face frames for building(): start, direction along the face, outward normal, rotation about y
-function frames(x0, z0, x1, z1) {
+export function frames(x0, z0, x1, z1) {
   return [
     { sx: x0, sz: z1, dx: 1, dz: 0, nx: 0, nz: 1, rot: 0, len: x1 - x0, plane: z1, ax: 'z', sgn: 1 },
     { sx: x1, sz: z0, dx: -1, dz: 0, nx: 0, nz: -1, rot: Math.PI, len: x1 - x0, plane: z0, ax: 'z', sgn: -1 },
@@ -108,31 +108,29 @@ export class Dress {
     for (let i = 0; i < 3; i++) { const vx = x0 + 1.5 + rnd() * (w - 3), vz = z0 + 1.5 + rnd() * (d - 3); this.cyl(vx, y, vz, 0.22, 0.7, this.pipe, 8); this.cyl(vx, y + 0.7, vz, 0.34, 0.06, this.steel, 8); }
     const ax = x1 - 2 - rnd() * 2, az = z1 - 2 - rnd() * 2; this.cyl(ax, y, az, 0.03, 5, this.steel, 4); for (const hh of [3.2, 4.0, 4.7]) this.box(ax, y + hh, az, 1.2 - (hh - 3) * 0.3, 0.025, 0.025, this.steel, 0.6);
     if (this.q > 1 && rnd() > 0.4) { const g = new THREE.SphereGeometry(0.5, 10, 5, 0, TAU, 0, Math.PI / 2.4); g.rotateX(-1.1); g.translate(x0 + 2 + rnd() * 3, y + 1.0, z1 - 1.5); this.M.add(this.white, g, false); }
-    // parapet cap
     const cp = 0.14; for (const [a0, a1, b0, b1] of [[x0, x1, z0, z0 + cp], [x0, x1, z1 - cp, z1], [x0, x0 + cp, z0, z1], [x1 - cp, x1, z0, z1]]) this.box((a0 + a1) / 2, H - 0.02, (b0 + b1) / 2, a1 - a0, 0.22, b1 - b0, this.conc);
     // rooftop AC units (Poly Haven instanced kit)
     const n = this.q > 1 ? 2 + ((rnd() * 3) | 0) : 1; for (let i = 0; i < n; i++) this.W.prop('exterior_aircon_unit', '.', x0 + 2 + rnd() * (w - 4), z0 + 2 + rnd() * (d - 4), rnd() * TAU, { y: H - 0.05, collide: false, shadow: false });
   }
   // visible inner faces only (not the outside of the perimeter ring, not shared walls)
-  visible(b, F, all) { if (Math.abs(F.plane) > 46.5) return false; const lo = F.ax === 'z' ? b.x0 : b.z0, hi = F.ax === 'z' ? b.x1 : b.z1;
-    for (const o of all) { if (o === b) continue; const ps = F.ax === 'z' ? (F.sgn > 0 ? o.z0 : o.z1) : (F.sgn > 0 ? o.x0 : o.x1), olo = F.ax === 'z' ? o.x0 : o.z0, ohi = F.ax === 'z' ? o.x1 : o.z1; if (Math.abs(ps - F.plane) < 0.6 && olo < hi - 1 && ohi > lo + 1) return false; } return true; }
-  city() {
+  visible(b, F, all) { if (Math.abs(F.plane) > 46.5) return false; const lo = F.ax === 'z' ? b.x0 : b.z0, hi = F.ax === 'z' ? b.x1 : b.z1; let cov = 0;
+    for (const o of all) { if (o === b) continue; const ps = F.ax === 'z' ? (F.sgn > 0 ? o.z0 : o.z1) : (F.sgn > 0 ? o.x0 : o.x1), olo = F.ax === 'z' ? o.x0 : o.z0, ohi = F.ax === 'z' ? o.x1 : o.z1; if (Math.abs(ps - F.plane) < 0.6) cov += Math.max(0, Math.min(hi, ohi) - Math.max(lo, olo)); } return cov < (hi - lo) * 0.8; }
+  city() { // v2.0: storefront awnings follow the shop fronts modelled by arch.js (b.info); fire escapes / balconies / AC / roof plant on top
     const W = this.W, all = W.buildings, bl = all.filter(b => b.c && !b.enterable); let seed = 1;
     for (const b of bl) {
-      const rnd = rng(seed++ * 31 + 7), fls = Math.min(b.floors, W.floorCap), steelM = this.steel; let fe = false;
+      const rnd = rng(seed++ * 31 + 7), fls = b.floors, steelM = this.steel; let fe = false;
       if (this.q > 0) this.roof(b, rnd);
       frames(b.x0, b.z0, b.x1, b.z1).forEach((F, fi) => {
         if (!this.visible(b, F, all)) return;
-        const L = F.len, aw = awningMats();
-        // storefront awnings + signs on the street level
-        for (let u = 3.5; u < L - 3; u += 6.5) if (rnd() > 0.25) this.awning(F, u + rnd() * 1.2, 3.0, aw[(rnd() * aw.length) | 0], (rnd() * SIGNS.length) | 0, rnd() > 0.55);
+        const L = F.len, aw = awningMats(), fInfo = b.info && b.info.stores.find(s => s.fi === fi);
+        // storefront awnings + signs over the modelled shop fronts
+        if (fInfo) for (const st of fInfo.stores) if (rnd() > 0.15) this.awning(F, st.u, Math.min(st.w * 0.98, 3.4), aw[(rnd() * aw.length) | 0], (rnd() * SIGNS.length) | 0, rnd() > 0.55);
         if (this.q > 0 && fls >= 2) {
-          if (!fe && rnd() > 0.35 && L > 12) { this.fireEscape(F, L * (0.35 + rnd() * 0.3), Math.min(fls, this.q > 1 ? 5 : 3), rnd() > 0.5); fe = true; }
-          else if (b.kit === 'apt') for (let u = 4.5; u < L - 3; u += 3) for (let fl = 1; fl < Math.min(fls, this.q > 1 ? 4 : 2); fl++) if (rnd() > 0.82) this.balcony(F, u, fl, steelM);
-          if (this.q > 1) for (let i = 0; i < 4; i++) { const u = 2 + rnd() * (L - 4), fl = 1 + ((rnd() * Math.max(1, fls - 1)) | 0); if (rnd() > 0.5) { const x = F.sx + F.dx * u + F.nx * 0.32, z = F.sz + F.dz * u + F.nz * 0.32; W.prop('exterior_aircon_unit', '.', x, z, F.rot, { y: fl * 3 + 0.3, collide: false, shadow: false }); } }
+          if (!fe && b.style !== 'office' && rnd() > 0.35 && L > 12) { this.fireEscape(F, L * (0.35 + rnd() * 0.3), Math.min(fls, this.q > 1 ? 5 : 3), rnd() > 0.5); fe = true; }
+          else if (b.style === 'stucco' || b.style === 'tenement') for (let u = 4.5; u < L - 3; u += 3.2) for (let fl = 1; fl < Math.min(fls, this.q > 1 ? 4 : 2); fl++) if (rnd() > 0.88) this.balcony(F, u, fl, steelM);
+          if (this.q > 1) for (let i = 0; i < 4; i++) { const u = 2 + rnd() * (L - 4), fl = 1 + ((rnd() * Math.max(1, fls - 1)) | 0); if (rnd() > 0.6) { const x = F.sx + F.dx * u + F.nx * 0.32, z = F.sz + F.dz * u + F.nz * 0.32; W.prop('exterior_aircon_unit', '.', x, z, F.rot, { y: fl * 3 + 0.3, collide: false, shadow: false }); } }
         }
         this.downpipe(F, 0.3, b.H);
-        // street furniture against the wall
         if (this.q > 0) for (let i = 0; i < 2; i++) { const u = 2 + rnd() * (L - 4), x = F.sx + F.dx * u + F.nx * 0.3, z = F.sz + F.dz * u + F.nz * 0.3; W.prop(rnd() > 0.5 ? 'utility_box_01' : 'utility_box_02', '.', x, z, F.rot, { y: 0.15, collide: false, shadow: false }); }
       });
     }
@@ -161,6 +159,16 @@ export class Dress {
         }
       }
     });
+    // rooftop life: water tank, dish, aerial, drainage scuppers
+    const cx = (x0 + x1) / 2 + (rnd() - 0.5) * 2, cz = (z0 + z1) / 2 + (rnd() - 0.5) * 2, W = x1 - x0, D = z1 - z0;
+    if (W > 5 && D > 5) { for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(cx + lx * 0.5, h + 0.55, cz + lz * 0.5, 0.08, 0.7, 0.08, this.steel); this.cyl(cx, h + 1.25, cz, 0.75, 1.1, mats.tank || this.tank, 12, true); if (!lite) { this.cyl(cx, h + 2.35, cz, 0.12, 0.1, this.steel, 6); } }
+    if (!lite && rnd() > 0.4) { const g = new THREE.SphereGeometry(0.4, 10, 5, 0, TAU, 0, Math.PI / 2.3); g.rotateX(-1.0); g.translate(x1 - 1.2, h + 1.0, z0 + 1.2); this.M.add(this.white, g, false); this.cyl(x1 - 1.2, h + 0.55, z0 + 1.25, 0.02, 0.7, this.steel, 4); }
+    this.cyl(x0 + 1, h + 0.55, z0 + 1, 0.025, 3.2, this.steel, 4);
+    if (!lite) { const g = new THREE.BoxGeometry(0.2, 0.2, 0.5); g.translate((x0 + x1) / 2, h + 0.4, z1 + 0.05); this.M.add(trim, g, false); }
+  }
+
+  desertRoof(x0, z0, x1, z1, h, mats) {
+    const { trim } = mats, rnd = rng(((x0 * 7 + z1 * 3) | 0) + 11), lite = this.q < 2;
     // rooftop life: water tank, dish, aerial, drainage scuppers
     const cx = (x0 + x1) / 2 + (rnd() - 0.5) * 2, cz = (z0 + z1) / 2 + (rnd() - 0.5) * 2, W = x1 - x0, D = z1 - z0;
     if (W > 5 && D > 5) { for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(cx + lx * 0.5, h + 0.55, cz + lz * 0.5, 0.08, 0.7, 0.08, this.steel); this.cyl(cx, h + 1.25, cz, 0.75, 1.1, mats.tank || this.tank, 12, true); if (!lite) { this.cyl(cx, h + 2.35, cz, 0.12, 0.1, this.steel, 6); } }

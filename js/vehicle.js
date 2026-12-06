@@ -33,7 +33,7 @@ function f32(a) { const n = a.count, s = a.itemSize, out = new Float32Array(n * 
 // v1.8 perf: merge every static part of the car body per material (wheels, glass, lamps and siren lenses stay separate)
 function mergeBody(body) {
   body.updateMatrixWorld(true); const groups = new Map();
-  body.traverse(o => { if (!o.isMesh || o.userData.head || o.userData.tail) return; const par = o.parent && /^Wheel/.test(o.parent.name) ? o.parent : body;
+  body.traverse(o => { if (!o.isMesh || o.userData.head || o.userData.tail) return; const par = o.parent && /^Wheel(Front|Rear)/.test(o.parent.name) ? o.parent : body;
     const k = par.uuid + '|' + o.material.uuid + '|' + (o.userData.glass ? 'g' : o.userData.bar ? 'b' : ''); if (!groups.has(k)) groups.set(k, { par, mat: o.material, list: [], ud: { glass: !!o.userData.glass, bar: !!o.userData.bar } }); groups.get(k).list.push(o); });
   for (const { par, mat, list, ud } of groups.values()) { if (list.length < 2) continue; const inv = par.matrixWorld.clone().invert();
     const geos = list.map(o => { const g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); /* v1.9 fix: dequantise (meshopt) BEFORE applyMatrix, else quantised vertices were clamped and the cab / doors of merged cars vanished */ if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
@@ -72,7 +72,7 @@ export class Vehicle {
     this.root.quaternion.copy(q0); this.root.position.copy(p0); this.root.updateMatrixWorld(true);
     this.hw = size.x / 2; this.hl = size.z / 2; this.h = size.y;
     if (body.userData.seatZ != null) { this.spec = { ...this.spec, cab: body.userData.seatZ / this.hl }; } // v1.9: seats follow the modelled cabin
-    this.wheels = []; body.traverse(o => { if (/^Wheel/.test(o.name)) this.wheels.push({ o, q0: o.quaternion.clone(), front: /Front/.test(o.name) }); });
+    this.wheels = []; body.traverse(o => { if (/^Wheel(Front|Rear)/.test(o.name)) this.wheels.push({ o, q0: o.quaternion.clone(), front: /Front/.test(o.name) }); });
     const wb = this.wheels[0] && new THREE.Box3().setFromObject(this.wheels[0].o); this.wheelR = wb ? Math.max(0.25, (wb.max.y - wb.min.y) / 2) : 0.36;
   }
   reset() {

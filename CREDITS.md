@@ -1,8 +1,17 @@
 # SWAT: Urban Siege — asset credits and licences
 
-Everything below is **CC0 (public domain), MIT or SIL OFL**. No asset needs attribution; credit is given anyway. Nothing from Sketchfab or any site that needs a login is used.
+Almost everything below is **CC0 (public domain), MIT or SIL OFL**. The one exception is the v2.0 vehicle pack, which is **CC BY 4.0 and requires the credit line given below**. Nothing from Sketchfab or any site that needs a login is used.
 
-## v1.9 additions
+## v2.0 additions
+| What | Source | Licence | Use |
+|---|---|---|---|
+| **Vehicles (13 models)**: Police Car, Police SUV, Ambulance, Crew Cab Pickup, Panel Van, Family SUV, Executive Sedan, Sport Sedan, Hot Hatchback, Retro City Car, Muscle Coupe, MRAP 4x4, Cargo Truck 6x6 | **vinish.dev** free 3D models (https://vinish.dev/free-3d-models/): realistic-cars, emergency-vehicles, pickups-and-suvs, vans, military-vehicles | **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/) | All parked and driveable cars. **Modified**: decimated to game LODs (about 40k tris HQ, 7-20k lite), underbody parts removed, textures resized to 512 px / dropped on the lite set, repainted in code, bodies rebuilt as per-material meshes (`tools/v20cars.mjs`). |
+| PBR building textures (Bricks051, Bricks060, Bricks083, Bricks008, Bricks097, PaintedPlaster017, Plaster003, Concrete034, Concrete031, Concrete049, Facade018A) | ambientCG (https://ambientcg.com) | CC0 | Facades, roofs and interior walls of every city / desert / base building (`assets/tex/acg_*`, resized, 1K on mobile and exe) |
+| Buildings (walls with real window / door reveals, frames, storefronts, cornices, roofs) | Built in code (`js/arch.js`) | — | Replaces the v1.9 Poly Haven facade modules, which are no longer shipped |
+
+**Credit line (CC BY 4.0, vehicles):** "Police Car", "Police SUV", "Ambulance", "Crew Cab Pickup", "Panel Van", "Family SUV", "Executive Sedan", "Sport Sedan", "Hot Hatchback", "Retro City Car", "Muscle Coupe", "MRAP 4x4" and "Cargo Truck 6x6" by vinish.dev (https://vinish.dev/free-3d-models/), licensed CC BY 4.0, modified (decimated, repainted).
+
+## v1.9 additions (the Innerscene vehicles below are superseded by the v2.0 vinish.dev pack and no longer shipped)
 | What | Source | Licence | Use |
 |---|---|---|---|
 | Pickup truck | Innerscene 3D parts library, "Pickup truck" (https://www.innerscene.com/tools/library/3d-parts/pickup-truck-da45aa3f) | CC0 | Civilian pickups (red, blue, white, tan, olive, black variants repainted in code), driveable desert / base pickup, burnt wreck |
@@ -17,10 +26,9 @@ Everything below is **CC0 (public domain), MIT or SIL OFL**. No asset needs attr
 ## Earlier versions (unchanged)
 - **SWAT character and animations:** supplied by the user (Mixamo).
 - **Characters (v1.5):** Microsoft Rocketbox avatar library, MIT (Copyright (c) 2020 Microsoft; `assets/chars/LICENSE-Rocketbox.txt`).
-- **City models:** Poly Haven, CC0: modular_urban_apartments_facade, modular_factory_facade, street_lamp_01/02, fire_hydrant, metal_trash_can, concrete_road_barrier(_02), covered_car, rollershutter_door, exterior_aircon_unit, trashbag, old_tyre.
+- **City models:** Poly Haven, CC0: street_lamp_01/02, fire_hydrant, metal_trash_can, concrete_road_barrier(_02), covered_car, rollershutter_door, exterior_aircon_unit, trashbag, old_tyre.
 - **Textures:** Poly Haven, CC0: asphalt_02, clay_plaster, concrete_floor_worn_001, corrugated_iron, dense_sand, dry_ground_01, plywood, rusty_metal_02, square_concrete_pavers.
 - **HDRI:** Poly Haven, "Kloofendal 48d Partly Cloudy (Pure Sky)", CC0.
-- **Sedan:** Innerscene "Sedan car", CC0 (repainted in code).
 - **Armoured vehicles, sandbag trenches, broken car:** Quaternius via Poly Pizza, CC0.
 - **Guns:** AKM (LonesomeDucky), pump shotgun (Lyricsz), SVD (Tabasco), M1911 (loafbrr_1), M4A1 (3DModelsCC0) — OpenGameArt, CC0.
 - **Three.js** MIT, **PeerJS** MIT, **Barlow Condensed / Rajdhani / Teko** SIL OFL 1.1.

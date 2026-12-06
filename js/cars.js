@@ -3,7 +3,7 @@
 // so the vehicle code can spin / steer them, and tags the glass, lamps, warning lenses and livery meshes for damage / siren effects.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-export function normCar(scene, { livery = true, lightbar = true, paint = null, paintMat = /outdoor paint/i, interior = false } = {}) {
+export function normCar(scene, { livery = true, lightbar = true, paint = null, paintMat = /outdoor paint|^paint_/i, matte = false, interior = false } = {}) {
   scene.updateMatrixWorld(true);
   const root = new THREE.Group(); root.name = scene.name || 'car';
   const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3());
@@ -20,7 +20,7 @@ export function normCar(scene, { livery = true, lightbar = true, paint = null, p
   const parts = [...holder.children]; for (const m of parts) { root.attach(m); } root.remove(holder);
   // wheels: group by their key (axle offset + side) under a pivot at the wheel centre
   const groups = new Map();
-  for (const m of [...root.children]) { const k = /wheel[\s_]+(-?[\d.]+)[\s_]+(-?1)(?:\b|_)/i.exec(m.name) || /^Axle \d (?:left|right) wheel/i.exec(m.name) || /^(Front|Rear)_(?:tire|rim|spoke|hub|brake)(\.\d+)?/i.exec(m.name); if (!k) continue;
+  for (const m of [...root.children]) { const k = /wheel[\s_]+(-?[\d.]+)[\s_]+(-?1)(?:\b|_)/i.exec(m.name) || /^Axle \d (?:left|right) wheel/i.exec(m.name) || /^(Front|Rear)_(?:tire|rim|spoke|hub|brake)(\.\d+)?/i.exec(m.name) || /^Wheel_[FR][LR]/.exec(m.name); if (!k) continue;
     const ctr = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()); const key = Math.sign(ctr.z) + ',' + Math.sign(ctr.x); let gr = groups.get(key); if (!gr) groups.set(key, gr = []); gr.push(m); }
   for (const [key, list] of groups) {
     const b = new THREE.Box3(); list.forEach(m => b.expandByObject(m)); const ctr = b.getCenter(new THREE.Vector3());
@@ -32,12 +32,14 @@ export function normCar(scene, { livery = true, lightbar = true, paint = null, p
   root.traverse(o => {
     if (!o.isMesh) return; const n = o.name, mn = o.material.name || '';
     if (/glazing|glass|windscreen|rear screen|transparent pane/i.test(n + mn)) o.userData.glass = true;
-    if (/warning[ _](optic|lens)|light[ _]bar/i.test(n + ' ' + mn)) { o.userData.bar = true; if (/optic$|lens/i.test(n + ' ' + mn) && !/housing|base/i.test(n)) { let bm = barCache.get(o.material); if (!bm) { bm = o.material.clone(); bm.name += ' (bar)'; barCache.set(o.material, bm); } o.material = bm; } if (!lightbar) o.visible = false; }
-    if (/livery/i.test(n)) { o.userData.livery = true; if (!livery) o.visible = false; }
-    if (/headlamp.*optic|clear optical/i.test(n + ' ' + mn) || (/^headlamp$/i.test(n) && /^lamp$/i.test(mn))) o.userData.head = true;
-    if ((/tail[ _]lamp|red optical lens/i.test(n + ' ' + mn) || /^tail$/i.test(mn)) && !o.userData.bar) o.userData.tail = true;
-    if (paint && paintMat.test(mn) && !/black/i.test(mn)) { o.material = o.material.clone(); o.material.color.set(paint); o.material.roughness = 0.75; o.material.metalness = 0.15; }
+    const isEm = /^(Em_Red|Em_Blue|Em_White|Em_Cover|Bar_Black)$/i.test(mn);
+    if (/warning[ _](optic|lens)|light[ _]bar/i.test(n + ' ' + mn) || isEm) { o.userData.bar = true; if ((/optic$|lens/i.test(n + ' ' + mn) && !/housing|base/i.test(n)) || /^Em_(Red|Blue)$/i.test(mn)) { let bm = barCache.get(o.material); if (!bm) { bm = o.material.clone(); bm.name += ' (bar)'; barCache.set(o.material, bm); } o.material = bm; } if (!lightbar) o.visible = false; }
+    if (/livery/i.test(n + mn)) { o.userData.livery = true; if (!livery) o.visible = false; }
+    if (/headlamp.*optic|clear optical/i.test(n + ' ' + mn) || (/^headlamp$/i.test(n) && /^lamp$/i.test(mn)) || /^(Lens|Projector|LED)$/i.test(mn)) o.userData.head = true;
+    if ((/tail[ _]lamp|red optical lens/i.test(n + ' ' + mn) || /^tail$/i.test(mn) || /^(Lens_Red|LED_Red|Lamp_RedDark)$/i.test(mn)) && !o.userData.bar) o.userData.tail = true;
+    if (paint && paintMat.test(mn) && !/black/i.test(mn)) { o.material = o.material.clone(); o.material.color.set(paint); if (o.material.isMeshPhysicalMaterial) { o.material.metalness = matte ? 0.1 : 0.5; o.material.roughness = matte ? 0.7 : 0.32; if (matte) o.material.clearcoat = 0; } else { o.material.roughness = 0.75; o.material.metalness = 0.15; } }
   });
+  const sw = root.children.find(m => /^Steering_Wheel/.test(m.name)); if (sw) { const c = new THREE.Box3().setFromObject(sw).getCenter(new THREE.Vector3()); root.userData.seatZ = c.z - 0.5; } // v2.0: modelled cabin -> seat behind the wheel
   if (interior) addInterior(root);
   // hidden meshes are dropped so instancing / baking skips them
   const gone = []; root.traverse(o => { if (o.isMesh && !o.visible) gone.push(o); }); for (const o of gone) o.parent.remove(o);

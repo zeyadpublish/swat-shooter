@@ -2,6 +2,13 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v2.0 near-AAA realism pass
+- **Buildings rebuilt** (`js/arch.js`): every city, desert and base building is now generated from extruded walls with real window / door reveals (depth, frames, sills, lintels, arches), storefronts with awnings, cornices and parapets, varied heights and styles, gravel roofs with plant, and ambientCG PBR facades. Enterable buildings keep their exact colliders. The two heavy Poly Haven facade modules are gone (about 4.4 MB less in the phone set and exe).
+- **Cars replaced** with 13 realistic vinish.dev models (CC BY 4.0, see CREDITS.md): proper bodies, clearcoat paint, tinted glass, wheels with rims and tread, lamps and warning lights, modelled cabins. HQ kits for High / Ultra (about 40k tris), a lite LOD for far parked cars and for the light tiers. Damage, explosions, passenger seat, knockback unchanged. MRAP and 6x6 truck added to the base motor pool.
+- **Lighting**: warm shadowless fill light opposite the sun and a warm ground bounce so shaded walls keep form and colour; interior walls are plaster and no longer blow out; ceilings fixed.
+- **Tracers and impacts**: gradient ribbon tracers that stay visible at range, larger glowing sparks, impact flashes, bigger dust and decals.
+- **Performance**: LOW draws far fewer triangles than v1.9 (city 136k vs 389k); iPhone Ultra memory estimate 350 MB (was 435 MB).
+
 ## v1.9 real cars, real buildings, real effects
 - **Cars:** new CC0 civilian pickup, SUV, delivery van and box-body ambulance (Innerscene), a cabin (seats, dashboard, steering wheel) added to the flat-colour models, interiors kept on the police cars; parked traffic is now a mix of sedans, pickups, SUVs and vans, the desert and base have a driveable pickup. Fixed a v1.8 bug that clipped the cabs, doors and glass of every driveable car.
 - **Buildings:** the Poly Haven facades are dressed with fire escapes, balconies, striped awnings and shop signs, downpipes, wall air-conditioners, utility boxes and roof plant; desert houses get window frames, sills, iron grilles, shutters, arched doors and roof tanks; the base gets hangar pipework, floodlights, generators, propane tanks, stacked crates and tents; Poly Haven fort towers stand at the desert corners. Details are merged per material and do not collide.

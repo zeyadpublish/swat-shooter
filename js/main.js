@@ -352,7 +352,7 @@ class Game {
     const sc = sun.shadow.camera; sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.near = 1; sc.far = 260;
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2;
     this.scene.add(sun, sun.target); this.sunOffset = sun.position.clone();
-    this.hemi = new THREE.HemisphereLight(0xbcd0e6, 0x3a332c, 0.35); this.scene.add(this.hemi); this.baseFog = fogC.clone(); this.applyEnv();
+    this.hemi = new THREE.HemisphereLight(0xbcd0e6, 0x3a332c, 0.35); this.scene.add(this.hemi); /* v2.0: warm shadowless fill from the side opposite the sun so shaded walls keep form and colour */ { const f = this.fill = new THREE.DirectionalLight(0xffe4c8, 0.8); f.position.set(-this.sunOffset.x, this.sunOffset.length() * 0.28, -this.sunOffset.z); this.scene.add(f); } this.baseFog = fogC.clone(); this.applyEnv();
     // characters
     const gunScenes = {}; WEAPONS.forEach((w, i) => gunScenes[w.id] = gun[i].scene);
     const extra = {}; RIGS.forEach((n, i) => extra[n] = rigs[i]);
@@ -524,7 +524,7 @@ class Game {
   }
   applyEnv() {
     const e = this.world.env; if (!this.sun || !e) return;
-    this.sun.color.set(e.sun); this.sun.intensity = e.sunI; this.hemi.color.set(e.hemiSky); this.hemi.groundColor.set(e.hemiGround); this.hemi.intensity = e.hemiI;
+    this.sun.color.set(e.sun); this.sun.intensity = e.sunI; this.hemi.color.set(e.hemiSky); this.hemi.groundColor.set(e.hemiGround); this.hemi.intensity = e.hemiI; if (this.fill) { this.fill.intensity = e.fillI ?? 0.8; this.fill.color.set(e.fillC ?? 0xffe4c8); }
     this.scene.fog.color.copy(e.fogTint != null ? new THREE.Color(e.fogTint) : this.baseFog); this.scene.fog.density = e.fogD;
     this.scene.environmentIntensity = e.envI; this.scene.backgroundIntensity = e.bgI;
     if (this.vis) this.vis.light();

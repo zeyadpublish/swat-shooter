@@ -1,5 +1,6 @@
 // Visual effects: muzzle flash, tracers, sparks, dust, blood, bullet-hole decals, shell casings.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function radialTex(stops, size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
@@ -67,14 +68,24 @@ export class FX {
     this.flashes = [];
     // tracers
     this.tracers = [];
-    const tGeo = new THREE.CylinderGeometry(0.006, 0.006, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
-    this.tracerMatP = new THREE.MeshBasicMaterial({ color: new THREE.Color(8, 6, 3), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    this.tracerMatE = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 3, 1.5), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    // v2.0: two crossed ribbons with a bright head -> faded tail gradient (the 6 mm cylinder was sub-pixel beyond a few metres); width grows with distance
+    const tc = document.createElement('canvas'); tc.width = 8; tc.height = 64; const tx = tc.getContext('2d'); const tg = tx.createLinearGradient(0, 0, 0, 64);
+    tg.addColorStop(0, 'rgba(255,255,255,1)'); tg.addColorStop(0.12, 'rgba(255,255,255,0.95)'); tg.addColorStop(0.6, 'rgba(255,255,255,0.35)'); tg.addColorStop(1, 'rgba(255,255,255,0)'); tx.fillStyle = tg; tx.fillRect(0, 0, 8, 64);
+    const tcx = tx.createLinearGradient(0, 0, 8, 0); tcx.addColorStop(0, 'rgba(0,0,0,0.85)'); tcx.addColorStop(0.5, 'rgba(0,0,0,0)'); tcx.addColorStop(1, 'rgba(0,0,0,0.85)'); tx.globalCompositeOperation = 'destination-out'; tx.fillStyle = tcx; tx.fillRect(0, 0, 8, 64);
+    const tTex = new THREE.CanvasTexture(tc); tTex.colorSpace = THREE.SRGBColorSpace;
+    const rib = new THREE.PlaneGeometry(0.09, 1); rib.rotateX(-Math.PI / 2); rib.translate(0, 0, -0.5); // along -z, head at the origin (uv y=1 at the far end: flip below)
+    const rib2 = rib.clone().rotateZ(Math.PI / 2); const tGeo = mergeGeometries([rib, rib2]);
+    const tuv = tGeo.attributes.uv; for (let i = 0; i < tuv.count; i++) tuv.setY(i, 1 - tuv.getY(i));
+    this.tracerMatP = new THREE.MeshBasicMaterial({ map: tTex, color: new THREE.Color(16, 12, 6), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    this.tracerMatE = new THREE.MeshBasicMaterial({ map: tTex, color: new THREE.Color(18, 5, 2.2), transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
     for (let i = 0; i < 48; i++) { const m = new THREE.Mesh(tGeo, this.tracerMatP); m.visible = false; m.frustumCulled = false; scene.add(m); this.tracers.push({ m, life: 0, age: 0 }); }
+    // bullet-strike flashes (a hot spot on whatever was hit, ~70 ms)
+    this.hits = []; const hitMat = new THREE.SpriteMaterial({ map: radialTex([[0, 'rgba(255,255,255,1)'], [0.25, 'rgba(255,230,170,0.8)'], [1, 'rgba(255,150,40,0)']]), color: new THREE.Color(6, 4, 2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
+    for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(hitMat.clone()); sp.visible = false; scene.add(sp); this.hits.push({ sp, life: 0 }); } this.hi = 0;
     // sparks (points)
     this.NS = 400; this.spPos = new Float32Array(this.NS * 3); this.spVel = new Float32Array(this.NS * 3); this.spLife = new Float32Array(this.NS); this.spIdx = 0;
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(this.spPos, 3));
-    this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: new THREE.Color(10, 5, 1.5), size: 0.035, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: new THREE.Color(14, 7, 2), size: 0.09, map: radialTex([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,220,150,0.9)'], [1, 'rgba(255,150,40,0)']], 32), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
     this.sparks.frustumCulled = false; scene.add(this.sparks);
     for (let i = 0; i < this.NS; i++) this.spPos[i * 3 + 1] = -100;
     // puffs (dust/blood/smoke)
@@ -149,7 +160,7 @@ export class FX {
       if (L < 1.5) return;
     }
     t.from = from.clone(); t.dir = d; t.len = L; t.dist = 0.6; t.life = 1; t.age = 0; t.m.visible = true;
-    t.speed = Math.max(700, t.len / 0.07); t.streak = Math.min(2.2, 0.6 + t.len * 0.06);
+    t.speed = Math.max(600, t.len / 0.09); t.streak = Math.min(7, 2.2 + t.len * 0.07);
   }
   sparksAt(p, n, normal, color) {
     for (let k = 0; k < n; k++) {
@@ -166,9 +177,10 @@ export class FX {
   }
   impact(point, normal, kind) {
     const n = normal.clone();
-    this.sparksAt(point, kind === 'metal' ? 14 : kind === 'wood' ? 3 : kind === 'sand' ? 1 : 7, n);
+    this.sparksAt(point, kind === 'metal' ? 22 : kind === 'wood' ? 8 : kind === 'sand' ? 3 : 14, n);
+    { const h = this.hits[this.hi = (this.hi + 1) % this.hits.length]; h.life = 0.11; h.sp.visible = true; h.sp.position.copy(point).addScaledVector(n, 0.08); h.sp.scale.setScalar(0.32 + Math.random() * 0.16); h.sp.material.opacity = 1; }
     const col = kind === 'wood' ? 0x8a7458 : kind === 'metal' ? 0x9a9a9a : kind === 'sand' ? 0x9c8a66 : 0xa59e92;
-    for (let i = 0; i < (this.q < 0.5 ? 1 : 2); i++) this.puff(point.clone().addScaledVector(n, 0.05), col, 0.15, 0.9, 0.55, n.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.25, 0)), 4);
+    for (let i = 0; i < (this.q < 0.5 ? 1 : 2); i++) this.puff(point.clone().addScaledVector(n, 0.05), col, 0.26, 1.1, 0.7, n.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.25, 0)), 4);
     if (kind !== 'sand') this.decal(point, n, kind);
   }
   blood(point, dir) {
@@ -181,7 +193,7 @@ export class FX {
     m.visible = true; m.material = this.holeMats[kind === 'metal' ? 'metal' : kind === 'wood' ? 'wood' : 'concrete'];
     this.di = (this.di + 1) % Math.max(40, Math.round(160 * Math.min(1.5, this.q)));
     m.position.copy(point).addScaledVector(normal, 0.004);
-    m.lookAt(point.clone().add(normal)); m.rotateZ(Math.random() * 6.28); m.scale.setScalar(0.7 + Math.random() * 0.6);
+    m.lookAt(point.clone().add(normal)); m.rotateZ(Math.random() * 6.28); m.scale.setScalar(1.0 + Math.random() * 0.7);
   }
   // pooled flat ground decal: list/idx names, cap, material, position, size, opacity
   flat(list, idx, cap, mat, x, y, z, size, op, rot = Math.random() * 6.283, sx = 1, sz = 1) {
@@ -247,9 +259,9 @@ export class FX {
     for (const t of this.tracers) if (t.life > 0) {
       t.age += dt; t.dist += t.speed * Math.min(dt, 0.03);
       const head = Math.min(t.dist, t.len), tail = Math.max(0, head - t.streak);
-      if (tail >= t.len - 0.01 || t.age > 0.09) { t.life = 0; t.m.visible = false; continue; }
+      if (tail >= t.len - 0.01 || t.age > 0.16) { t.life = 0; t.m.visible = false; continue; }
       const hp = t.from.clone().addScaledVector(t.dir, head);
-      t.m.position.copy(hp); t.m.lookAt(hp.clone().add(t.dir)); t.m.scale.set(1, 1, Math.max(0.01, head - tail));
+      t.m.position.copy(hp); t.m.lookAt(hp.clone().add(t.dir)); const cd = this.cam ? this.cam.position.distanceTo(hp) : 10; t.m.scale.set(1 + cd * 0.025, 1 + cd * 0.025, Math.max(0.01, head - tail));
     }
     if (this.ringLife > 0) { this.ringLife -= dt; const k = 1 - this.ringLife / 0.45; this.ring.scale.setScalar(0.5 + k * this.ringR); this.ring.material.opacity = (1 - k) * 0.8; if (this.ringLife <= 0) this.ring.visible = false; }
     if (this.debAny) { let awake = false; const m = this._m;
@@ -259,6 +271,7 @@ export class FX {
           if (d.p.y < d.floor + d.s.y * 0.5) { d.p.y = d.floor + d.s.y * 0.5; d.v.y *= -0.3; d.v.x *= 0.55; d.v.z *= 0.55; d.w.multiplyScalar(0.5); if (Math.abs(d.v.y) < 0.4 && d.v.lengthSq() < 0.3) d.awake = false; } }
         const sc = d.life < 0.5 ? d.s.clone().multiplyScalar(d.life / 0.5) : d.s; m.compose(d.p, d.q, sc); this.deb.setMatrixAt(i, m); }
       this.deb.instanceMatrix.needsUpdate = true; if (!awake) this.debAny = this.debS.some(d => d.life > 0); }
+    for (const h of this.hits) if (h.life > 0) { h.life -= dt; h.sp.material.opacity = Math.max(0, Math.min(1, h.life / 0.06)); h.sp.scale.multiplyScalar(1 + dt * 4); if (h.life <= 0) h.sp.visible = false; }
     let any = false;
     for (let i = 0; i < this.NS; i++) if (this.spLife[i] > 0) {
       any = true; this.spLife[i] -= dt; this.spVel[i * 3 + 1] -= 9.8 * dt;
