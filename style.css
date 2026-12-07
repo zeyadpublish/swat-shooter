@@ -1452,7 +1452,7 @@ body.mobile.driving #vehbox .vs { display: none; } /* speed moved to the bottom 
 body.editing.editcar #drivepad { display: block; position: absolute; inset: 0; pointer-events: none; }
 body.editing.editcar #drivepad #tHorn, body.editing.editcar #drivepad #tCam { display: none; }
 body.editing.editcar #carSpd:empty::before { content: '36'; font: 700 15px var(--font); } body.editing.editcar #carSpd:empty::after { content: ''; width: 220px; height: 5px; background: repeating-linear-gradient(90deg, #f2cf3d 0 15px, transparent 15px 18px); }
-body.editing.editcar #joybase, body.editing.editcar #tSprint, body.editing.editcar #tMed, body.editing.editcar #tUse, body.editing.editcar #tAim, body.editing.editcar #tReload, body.editing.editcar #tFire, body.editing.editcar #tCrouch, body.editing.editcar #tNade, body.editing.editcar #tC4, body.editing.editcar #tFireL { visibility: hidden; }
+body.editing.editcar #joybase, body.editing.editcar #tSprint, body.editing.editcar #tMed, body.editing.editcar #tUse, body.editing.editcar #tAim, body.editing.editcar #tReload, body.editing.editcar #tFire, body.editing.editcar #tCrouch, body.editing.editcar #tNade, body.editing.editcar #tC4, body.editing.editcar #tAct, body.editing.editcar #tFlash, body.editing.editcar #tCharge, body.editing.editcar #tKick, body.editing.editcar #tSquad, body.editing.editcar #tShield, body.editing.editcar #tFireL { visibility: hidden; }
 #drivepad .dv.sel, .bombbtn.sel, #tSeat.sel { outline: 2px dashed #f2cf3d; outline-offset: 4px; }
 /* bombs + seat */
 .bombbtn, #tSeat { display: none; flex-direction: column; align-items: center; justify-content: center; }
@@ -1487,3 +1487,44 @@ body.mobile.driving #healthbox { display: none !important; } /* the car HUD owns
 .uwarn .uwbox > div { display: flex; gap: 10px; justify-content: flex-end; }
 #ultraWarn.uwarn button { min-width: 110px; padding: 8px 12px; border-radius: 6px; border: 1px solid #555; background: #22262c; color: #fff; font: 600 14px 'Rajdhani', sans-serif;; display: inline-block !important; width: auto !important; height: auto !important; }
 #ultraWarn.uwarn button.primary { background: #e8b931; color: #111; border-color: #e8b931; }
+
+/* v2.1 phone button */
+#tPhone svg { width: calc(21px * var(--ts, 1)) !important; height: calc(21px * var(--ts, 1)) !important; flex: 0 0 auto; }
+#tPhone { display: none; } body.mobile #tPhone { display: flex; } body.driving #tPhone { display: flex !important; } body.editing #tPhone, body.photomode #tPhone { display: none !important; }
+
+/* v2.1 optics */
+#optic { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#optic svg { position: absolute; left: 50%; top: 50%; width: calc(min(46vh, 46vw)); height: calc(min(46vh, 46vw)); transform: translate(-50%, -50%); overflow: visible; }
+#optic svg g { display: none; } #optic[data-k="reddot"] .rd, #optic[data-k="holo"] .hl, #optic[data-k="acog"] .ac { display: block; }
+#optic .rd circle, #optic .hl circle:last-child, #optic .ac .c { fill: #ff3326; filter: drop-shadow(0 0 3px #ff2a1a); }
+#optic .hl circle:first-child { stroke: #ff3326; stroke-width: 1.2; filter: drop-shadow(0 0 2px #ff2a1a); }
+#optic .ac path { stroke: #ff3326; stroke-width: 1.1; stroke-linecap: round; filter: drop-shadow(0 0 2px #ff2a1a); }
+#optic .vig { position: absolute; inset: 0; }
+#optic[data-k="reddot"] .vig { background: radial-gradient(circle at 50% 50%, transparent calc(min(30vh, 30vw)), rgba(0,0,0,.34) calc(min(45vh, 45vw)), rgba(0,0,0,.6) 100%); }
+#optic[data-k="holo"] .vig { background: radial-gradient(circle at 50% 50%, transparent calc(min(26vh, 26vw)), rgba(0,0,0,.36) calc(min(42vh, 42vw)), rgba(0,0,0,.62) 100%); }
+#optic[data-k="acog"] .vig { background: radial-gradient(circle at 50% 50%, transparent calc(min(20vh, 20vw)), rgba(4,4,4,.8) calc(min(33vh, 33vw)), rgba(4,4,4,.86) calc(min(37vh, 37vw))); }
+#hud.optic #crosshair { opacity: 0 !important; }
+
+/* v2.1 gunsmith */
+#smithBox { display: none; }
+#loadout.smith #loStats, #loadout.smith #loSpecs, #loadout.smith #loEquip { display: none; }
+#loadout.smith #smithBox { display: block; }
+#loadout.v17.smith #loInfo { top: 334px; height: 214px; }
+#loadout.smith #loClass { display: none; } #loadout.smith #loName { font-size: 22px; position: absolute; left: 16px; top: 8px; } #loadout.v17.smith .smith { top: 12px; }
+#smTabs { display: flex; gap: 4px; margin: 32px 0 8px; border-bottom: 1px solid rgba(255,255,255,.14); }
+#smTabs button { background: none; border: 0; border-bottom: 3px solid transparent; color: #aab0b4; font: 600 14px var(--font, inherit); letter-spacing: .1em; padding: 4px 12px 6px; cursor: pointer; position: relative; }
+#smTabs button.on { color: #fff; border-bottom-color: #ffd21a; }
+#smTabs button i { position: absolute; right: 3px; top: 4px; width: 5px; height: 5px; border-radius: 50%; background: #5ed07a; }
+#smCards { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.sm { flex: 0 0 112px; height: 100px; position: relative; padding: 8px 9px; box-sizing: border-box; background: linear-gradient(180deg, rgba(48,50,52,.92), rgba(26,27,29,.92)); border: 1px solid rgba(255,255,255,.18); cursor: pointer; transition: border-color .12s, transform .12s; }
+.sm:hover { border-color: rgba(255,210,26,.7); transform: translateY(-2px); }
+.sm.on { border: 2px solid #ffd21a; padding: 7px 8px; box-shadow: 0 0 12px rgba(255,210,30,.3); }
+.sm .gl { display: block; font: 700 17px var(--font, inherit); color: #ffd21a; height: 20px; line-height: 20px; }
+.sm .sw { display: block; width: 24px; height: 12px; margin: 4px 0 4px; border: 1px solid rgba(255,255,255,.5); }
+.sm b { display: block; font: 700 12.5px var(--font, inherit); letter-spacing: .04em; color: #fff; line-height: 1.1; margin-top: 2px; }
+.sm small { display: block; font-size: 10px; line-height: 1.15; color: #9aa1a6; margin-top: 2px; letter-spacing: .01em; max-height: 24px; overflow: hidden; }
+.sm em { position: absolute; left: 9px; bottom: 6px; font-style: normal; font: 700 11px var(--font, inherit); letter-spacing: .1em; color: #5ed07a; display: flex; align-items: center; gap: 3px; }
+.sm em.s2 { color: #cfd3d6; } .sm em.s3 { color: #ffd21a; } .sm em.s3.no { color: #d2655c; }
+.sm.unb .gl, .sm.unb .sw { opacity: .6; }
+#smFoot { display: flex; gap: 14px; margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: #8f969b; }
+#smFoot b { color: #fff; font-weight: 700; margin-left: 3px; }

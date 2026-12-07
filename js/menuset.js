@@ -36,6 +36,6 @@ export class MenuSet {
     if (on) {
       sc.environmentIntensity = (e.envI ?? 0.75) * 0.42; sc.backgroundIntensity = (e.bgI ?? 0.9) * 0.32; g.sun.intensity = 0.9; g.sun.color.set(0xffb27a); g.hemi.intensity = 0.22;
       sc.fog.color.set(0x2b3240); sc.fog.density = Math.max(0.012, (e.fogD ?? 0.0065) * 1.8); g.renderer.toneMappingExposure = 0.95;
-    } else { g.applyEnv(); g.applyReflections && g.applyReflections(); g.renderer.toneMappingExposure = g.settings.hdr === false ? 0.9 : 1.0; }
+    } else { g.applyEnv(); g.applyReflections && g.applyReflections(); g.renderer.toneMappingExposure = g.settings.hdr === false ? 0.9 : 1.0; if (g.tod) g.tod.apply(); }
   }
 }

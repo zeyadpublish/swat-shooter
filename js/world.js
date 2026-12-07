@@ -349,7 +349,7 @@ export class World {
   // v1.5: several maps. build() tears down the previous one and builds the requested map (city / desert / base).
   clear() {
     for (const o of [...this.group.children]) { this.group.remove(o); if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.userData.shared) o.geometry.dispose(); }
-    this.boxes = []; this.meshes = []; this.buildings = []; this.breakables = []; this.floorRects = []; this.carN = 0; this.inst = new Map();
+    this.boxes = []; this.meshes = []; this.buildings = []; this.doorSites = []; this.breakables = []; this.floorRects = []; this.carN = 0; this.inst = new Map();
   }
   build(opts = {}) {
     this.lite = !!opts.lite; this.lowShadow = !!opts.lowShadow; this.floorCap = this.lowShadow ? 1 : (opts.floorCap || 99); /* v1.8.1: phones on HIGH / ULTRA model 2 / 3 floors, the rest is the textured shell */ const map = opts.map || 'city';
@@ -504,7 +504,8 @@ export class World {
     this.playerSpawn = new THREE.Vector3(0, 0, 4);
     this.teamSpawns = [[[-36, -38], [-12, -40], [20, -40], [0, -40], [-28.5, -26], [38, -22]], [[40, 30], [30, 40], [-38, 33], [-20, 42], [0, 40], [-40, 12]]];
     this.vehicleSpawns = [[-3.3, 10, Math.PI], [16, -3.3, -Math.PI / 2]]; this.vehicleKits = ['police_car', 'police_suv'];
-    this.points = { extract: new THREE.Vector3(27, 0, -27), defend: new THREE.Vector3(0, 0, 0), hvt: new THREE.Vector3(-22, 0, -20), hvtGuard: [[-22, -24], [-14, -16], [-24, -12]] };
+    this.points = { extract: new THREE.Vector3(27, 0, -27), defend: new THREE.Vector3(0, 0, 0), hvt: new THREE.Vector3(-22, 0, -20), hvtGuard: [[-22, -24], [-14, -16], [-24, -12]],
+      hostages: [[14, 40], [22, 38.5], [21.5, 35]], hostageGuards: [[16, 36], [21, 41.5], [24, 37]], bombs: [[37.5, -39.5]], bombGuards: [[34, -36], [41, -41]] };
     this.medkitSpots = [[0, -22], [22, 0], [-22, 0], [0, 24]].map(([x, z]) => new THREE.Vector3(x, 0, z));
     this.enemySpawns = [[-36, -38], [-12, -40], [38, -22], [20, -40], [40, 30], [30, 40], [-38, 33], [-20, 42], [0, -40], [40, 0], [0, 40], [-40, 0], [-28.5, -26]].map(([x, z]) => new THREE.Vector3(x, 0, z));
   }

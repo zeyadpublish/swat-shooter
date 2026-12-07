@@ -19,6 +19,8 @@ export const SET_DEFAULTS = {
   streamer: false, netStats: 'fpsping', xp: true, killfeed: 'all', mmRot: true, dmgNum: 'float', dmgSize: 0.75, hmVis: true, hmSnd: 'std',
   cblind: 'off', shakeAmt: 0.5, xhair: '#ffffff', xDot: true, xSpread: true, xScale: 1, xOp: 0.85, hmColor: 'red',
   allWeapons: true, autoReload: true, autoSwitch: true, autoSprint: 'auto', ledge: false,
+  // v2.1
+  killcam: true, killSlow: true, radioVol: 0.7, radioOn: -1, autoSavePhoto: false,
 };
 // graphics presets fill in the ADVANCED QUALITY DETAILS
 export const GFX_PRESETS = {
@@ -150,7 +152,7 @@ function gameplayTab() {
     <div class="tr"><h5>HITMARKER COLOR</h5><div class="hmc" data-k="hmColor"><button data-v="red"></button><button data-v="yellow"></button></div></div></section>
   </div>
   <div class="g3 low">
-  <section><h3>MOVEMENT &amp; GAMEPLAY BEHAVIOR</h3><div class="tr"><h5>SOLO: CARRY ALL UNLOCKED</h5>${tg('allWeapons', 'txt chk')}</div><div class="tr"><h5>WEAPON AUTO-RELOAD</h5>${tg('autoReload', 'txt')}</div></section>
+  <section><h3>MOVEMENT &amp; GAMEPLAY BEHAVIOR</h3><div class="tr"><h5>SOLO: CARRY ALL UNLOCKED</h5>${tg('allWeapons', 'txt chk')}</div><div class="tr"><h5>MISSION KILLCAM</h5>${tg('killcam', 'txt')}</div><div class="tr"><h5>HEADSHOT SLOW-MO</h5>${tg('killSlow', 'txt')}</div></section>
   <section class="pad"><div class="tr"><h5>WEAPON AUTO-RELOAD</h5>${tg('autoReload', 'txt')}</div><div class="tr"><h5>WEAPON AUTO-SWITCH</h5>${tg('autoSwitch', 'txt')}</div></section>
   <section class="pad"><h5>AUTO-SPRINT / CLIMB</h5>${seg('autoSprint', [['off', 'OFF'], ['tap', 'TAP'], ['auto', 'AUTO']])}<div class="tr"><span class="lg">Ledge Grab Behavior</span>${tg('ledge')}</div></section></div>`;
 }

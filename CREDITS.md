@@ -23,6 +23,23 @@ Almost everything below is **CC0 (public domain), MIT or SIL OFL**. The one exce
 | Fire escapes, balconies, awnings, signs, downpipes, window frames / grilles / shutters, roof plant, hangar pipework, floodlights, tents | Built in code (`js/dress.js`) | — | Procedural geometry; shop sign text is drawn at runtime |
 | Smoke / fire cloud sprites, bullet-hole, scorch, blood decals | Generated in code (`js/fx.js`) | — | |
 
+## v2.1 sound (sfx/*.mp3) - all CC0 / public domain dedication
+Trimmed, normalised and re-encoded to small mono MP3 (the originals are untouched at their sources). Freesound files are the site's public preview of the CC0 upload.
+| Sounds in the game | Source | Licence |
+|---|---|---|
+| `rifle` (M4A1), `ak` (AKM), `ak2` (AK variant), `shotgun`, `sniper` (.50 rifle used for the SVD), `pistol` (M1911) | Freesound user **db465**, "m4carbine_fire", "ak47_fire", "ak74m_fire", "shotgun_fire", "barrett_fire", "1911_fire" (https://freesound.org/people/db465/) ids 865985, 865983, 865984, 865986, 865990, 865988 | CC0 |
+| `explosion` | Freesound user **unfa**, "Grenade Explosion SFX (medium-sized, meaty, realistic)" id 609587 | CC0 |
+| `chat1-3` (radio chatter) | Freesound user **Iam_calderon**, "Police radio chatter" id 435383 (three excerpts, band-limited to a radio sound) | CC0 |
+| `squelch` (radio key up / down) | Freesound user **JovianSounds**, "Radio Sign Off / Squelch" id 524205 | CC0 |
+| `fs_concrete1-3` | Freesound user **florianreichelt**, "Footsteps on concrete" id 459964 (three single steps cut out) | CC0 |
+| `fs_sand1-3` | Freesound user **Daphne_in_Wonderland**, "Footsteps on sand" id 383490 (three steps cut out) | CC0 |
+| `fs_metal1-3` | Freesound user **nate_asdfg**, "Footsteps on Metal Floor" id 463811 (three steps cut out) | CC0 |
+| `fs_wood1-3`, `fs_gravel1`, `fs_stone1` | OpenGameArt, "Different steps on wood, stone, leaves, gravel and mud" by **TinyWorlds** (https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) | CC0 |
+| `siren` (police siren, looped section) | OpenGameArt, "Sirens and Alarm Noise" by **aquinn** (https://opengameart.org/content/sirens-and-alarm-noise) | CC0 |
+| `engine` (car engine loop) | OpenGameArt, "Car Sound Effects Pack (Low Quality)" by **GGBotNet**, car_engine_loop_1 (https://opengameart.org/content/car-sound-effects-pack-low-quality) | CC0 |
+| Phone, killcam, suppressed shots, reload / bolt / pump clicks, radio stations, door and flashbang effects, bomb beeps | Synthesised in code (`js/audio.js`, `js/radio.js`) | - |
+Per-map echo / reverb (street canyon, open desert, hangar) is generated in code. The build recipe is `sfx21/build.py` in the project folder.
+
 ## Earlier versions (unchanged)
 - **SWAT character and animations:** supplied by the user (Mixamo).
 - **Characters (v1.5):** Microsoft Rocketbox avatar library, MIT (Copyright (c) 2020 Microsoft; `assets/chars/LICENSE-Rocketbox.txt`).

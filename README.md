@@ -2,6 +2,16 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v2.1 phone, gunsmith, breaching, hostages, squad
+- **GTA-style phone** (P or double Up; the phone button on touch): Home, Missions (GPS route to the next objective), Map, Contacts (call backup, helicopter, vehicle), Store, Messages, Radio, Camera / photo mode, Time of day and Settings. Esc backs out.
+- **Weapon attachments + gunsmith**: sights (red dot, ACOG), suppressor, compensator, grips, extended mags, laser; per-weapon, saved, shown on the model, real stat effects.
+- **Killcam**: the last headshot or long kill plays back in slow motion from the bullet's view.
+- **Sound overhaul**: 28 CC0 samples (guns, explosions, footsteps per surface, radio, sirens, engines), per-map reverb, ambient events. See CREDITS.md.
+- **Breaching**: kick doors (F), place a door charge (B, 2), flashbangs (T), riot shield (Y). Every door has a collider; enemies and teammates open them; blasts and bullets break them.
+- **New missions**: Hostage Crisis, Ticking Clock, Safe House, Two Devices (hold E to cut ties / defuse; shoot a civilian and the mission fails). Added to the city and desert campaigns.
+- **Squad commands**: call 2-3 teammates from the phone, then order them with a radial (hold U + mouse, or the SQUAD button on touch) or keys J follow, K hold, L cover, N stack up, M breach (stack at the door, kick, flashbang, go in).
+- **Performance**: LOW stays at or below v2.0 (debris and spark batches are hidden while idle, the LOW door is four triangles).
+
 ## v2.0 near-AAA realism pass
 - **Buildings rebuilt** (`js/arch.js`): every city, desert and base building is now generated from extruded walls with real window / door reveals (depth, frames, sills, lintels, arches), storefronts with awnings, cornices and parapets, varied heights and styles, gravel roofs with plant, and ambientCG PBR facades. Enterable buildings keep their exact colliders. The two heavy Poly Haven facade modules are gone (about 4.4 MB less in the phone set and exe).
 - **Cars replaced** with 13 realistic vinish.dev models (CC BY 4.0, see CREDITS.md): proper bodies, clearcoat paint, tinted glass, wheels with rims and tread, lamps and warning lights, modelled cabins. HQ kits for High / Ultra (about 40k tris), a lite LOD for far parked cars and for the light tiers. Damage, explosions, passenger seat, knockback unchanged. MRAP and 6x6 truck added to the base motor pool.

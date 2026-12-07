@@ -136,6 +136,7 @@ export function enterable(W, spec) {
     for (let f = 0; f < floors; f++) {
       const yb = base + f * FH, yt = yb + FH;
       const ops = [];
+      if (f === 0) for (const d of (spec.doors || []).filter(d => d.side === k)) (W.doorSites || (W.doorSites = [])).push({ side: k, at: d.at, w: d.w || 2.4, axis: s.axis, f: (s.f0 + s.f1) / 2, base, steel: styleName === 'military' });
       if (f === 0) for (const d of (spec.doors || []).filter(d => d.side === k)) ops.push({ k: 'door', arch: !!ST.arch, steel: styleName === 'military', a: d.at - (d.w || 2.4) / 2, b: d.at + (d.w || 2.4) / 2, y0: yb - 1, y1: yb + 2.5 });
       const L = s.a1 - s.a0, n = Math.max(1, Math.floor(L / 3.6));
       for (let i = 0; i < n; i++) {

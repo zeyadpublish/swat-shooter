@@ -4,6 +4,7 @@ import { prog, owns, buy, PRICES, fmt, rankOK, rankReq, rankName } from './prog.
 import * as THREE from 'three';
 import { WEAPONS, WEAPON_BY_ID, PRIMARIES, SECONDARIES } from './weapons.js';
 import { buildGun } from './character.js';
+import { ATT, SLOTS, SLOT_NAME, ATT_COLOR, attOwned, attEq, attEquip, attBuy, effective } from './attach.js';
 
 const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -109,7 +110,7 @@ export class UI {
     document.body.classList.add('editing'); $('layouted').classList.remove('hidden'); $('settings').classList.add('hidden');
     $('hud').classList.remove('hidden');
     const D = g.touch.constructor.DEFAULTS;
-    const FOOT = ['joybase', 'tSprint', 'tMed', 'tUse', 'tAim', 'tPause', 'tReload', 'tFire', 'tCrouch', 'tNade', 'tC4'], CAR = ['tSteerL', 'tSteerR', 'tBrake', 'tGas', 'tExit', 'carSpd', 'tSeat'];
+    const FOOT = ['joybase', 'tSprint', 'tMed', 'tUse', 'tAim', 'tPause', 'tReload', 'tFire', 'tCrouch', 'tNade', 'tC4', 'tFlash', 'tCharge', 'tKick', 'tShield', 'tSquad', 'tAct'], CAR = ['tSteerL', 'tSteerR', 'tBrake', 'tGas', 'tExit', 'carSpd', 'tSeat'];
     let els = FOOT.map(id => $(id)).filter(Boolean); document.body.classList.remove('editcar');
     $('leMode').textContent = 'CAR CONTROLS';
     $('leMode').onclick = () => { const car = document.body.classList.toggle('editcar'); $('leMode').textContent = car ? 'ON-FOOT CONTROLS' : 'CAR CONTROLS'; els.forEach(b => b.classList.remove('sel')); sel = null; els = (car ? CAR : FOOT).map(id => $(id)).filter(Boolean); $('leName').textContent = 'TAP A CONTROL'; };
@@ -160,9 +161,41 @@ export class UI {
       if (!owns('gun', id)) { const pr = PRICES.guns[id]; if (!rankOK('gun', id)) { this.dialog('RANK REQUIRED', `${WEAPON_BY_ID[id].name} unlocks at rank ${rankReq('gun', id)} (${rankName(rankReq('gun', id))}). Earn XP from kills, waves, matches and campaign missions.`); return; } if (!buy('gun', id, pr)) { this.dialog('NOT ENOUGH COINS', `${WEAPON_BY_ID[id].name} costs ${fmt(pr)} coins. You have ${fmt(prog().coins)}.`); return; } this.g.sfx.coins && this.g.sfx.coins(); this.g.meta.refreshTop(); }
       this.equip(id);
     };
-    $('loSmith').onclick = () => { const w = WEAPON_BY_ID[this.loSel]; this.dialog('GUNSMITH', `${w.name}: attachments and upgrades are not in this version yet. Barrel, optic and stock are the stock parts shown on the model.`); };
+    $('loSmith').onclick = () => this.toggleSmith();
+  }
+  // ---- v2.1 gunsmith: parts for the selected gun, bought with coins ----
+  toggleSmith(on = !this.smithOn) {
+    if (on && !owns('gun', this.loSel)) { this.dialog('GUNSMITH', `Unlock the ${WEAPON_BY_ID[this.loSel].name} first, then come back to fit parts.`); return; }
+    this.smithOn = on; $('loadout').classList.toggle('smith', on); $('loSmith').textContent = on ? 'BACK TO STATS' : 'GUNSMITH / UPGRADE';
+    if (on) { this.smSlot = this.smSlot || 'optic'; this.renderSmith(); }
+  }
+  renderSmith() {
+    const id = this.loSel, w = WEAPON_BY_ID[id], eq = attEq(id), p = prog();
+    const slots = SLOTS.filter(s => Object.values(ATT).some(a => a.slot === s && a.guns.includes(id)));
+    if (!slots.includes(this.smSlot)) this.smSlot = slots[0];
+    $('smTabs').innerHTML = slots.map(s => `<button data-s="${s}" class="${s === this.smSlot ? 'on' : ''}">${SLOT_NAME[s]}${eq[s] ? '<i></i>' : ''}</button>`).join('');
+    const opts = Object.entries(ATT).filter(([, a]) => a.slot === this.smSlot && a.guns.includes(id));
+    const card = (key, a) => { const own = key && attOwned(key), on = key ? eq[this.smSlot] === key : !eq[this.smSlot];
+      const sw = a && a.slot === 'skin' ? `<span class="sw" style="background:${ATT_COLOR(key)}"></span>` : `<span class="gl">${a ? a.glyph : '\u2715'}</span>`;
+      const tag = !key ? (on ? '<em class="s1">FITTED</em>' : '<em class="s2">REMOVE</em>') : on ? '<em class="s1">EQUIPPED</em>' : own ? '<em class="s2">OWNED</em>' : `<em class="s3${p.coins < a.price ? ' no' : ''}"><i class="coinic"></i>${fmt(a.price)}</em>`;
+      return `<div class="sm${on ? ' on' : ''}${key && !own ? ' unb' : ''}" data-k="${key || ''}">${sw}<b>${a ? a.name : 'STOCK'}</b><small>${a ? (a.desc || 'Cosmetic finish') : 'Factory part'}</small>${tag}</div>`; };
+    $('smCards').innerHTML = card('', null) + opts.map(([k, a]) => card(k, a)).join('');
+    $('smTabs').querySelectorAll('button').forEach(b => b.onclick = () => { this.smSlot = b.dataset.s; this.g.sfx.phone && this.g.sfx.phone('tap'); this.renderSmith(); });
+    $('smCards').querySelectorAll('.sm').forEach(el => el.onclick = () => this.smithPick(el.dataset.k));
+    const ef = effective(w, eq);
+    $('smFoot').innerHTML = `<span>MAG <b>${ef.mag}</b></span><span>RECOIL <b>${Math.round(ef.recoil / w.recoil * 100)}%</b></span><span>ZOOM <b>${ef.scope ? 'SCOPE' : ef.zoomMul.toFixed(1) + 'x'}</b></span><span>${ef.suppressed ? 'SUPPRESSED' : 'UNSUPPRESSED'}</span>`;
+  }
+  smithPick(key) {
+    const id = this.loSel, s = this.smSlot, a = ATT[key];
+    if (!key) { attEquip(id, s, null); }
+    else if (!attOwned(key)) {
+      if (prog().coins < a.price) { this.dialog('NOT ENOUGH COINS', `${a.name} costs ${a.price} coins. Earn more from missions, waves and matches.`); return; }
+      attBuy(key); attEquip(id, s, key); this.g.sfx.buy ? this.g.sfx.buy() : this.g.sfx.switchWeapon();
+    } else attEquip(id, s, attEq(id)[s] === key ? null : key);
+    this.g.sfx.switchWeapon(); this.preview(id); if (this.pv) this.pv.spin = 0.35; this.renderLoadoutList(); this.refreshMenu();
   }
   openLoadout() {
+    this.toggleSmith(false);
     const g = this.g;
     if (!this.pv) {
       const sc = new THREE.Scene(); sc.environment = g.scene.environment; sc.background = pegboard(); sc.environmentIntensity = 1.1;
@@ -191,7 +224,8 @@ export class UI {
     else if (!rankOK('gun', this.loSel)) $('loEquip').innerHTML = `RANK ${rankReq('gun', this.loSel)} REQUIRED`;
     else $('loEquip').innerHTML = `UNLOCK <i class="coinic"></i> ${fmt(PRICES.guns[this.loSel])}`;
     $('loEquip').disabled = own && this.loSel === eq; $('loEquip').classList.toggle('cant', !own && (prog().coins < PRICES.guns[this.loSel] || !rankOK('gun', this.loSel)));
-    this.statBars(WEAPON_BY_ID[this.loSel]);
+    this.statBars(effective(WEAPON_BY_ID[this.loSel]));
+    if (this.smithOn) this.renderSmith();
   }
   equip(id) {
     const s = this.g.settings;
@@ -208,16 +242,17 @@ export class UI {
   }
   preview(id) {
     const pv = this.pv; if (!pv) return;
-    if (!pv.guns[id]) {
-      const g = buildGun(this.g.factory.gunScenes[id], WEAPON_BY_ID[id]).group;
+    const eq = attEq(id), key = id + ':' + Object.keys(eq).sort().map(k => eq[k]).join('+');
+    if (!pv.guns[key]) {
+      const g = buildGun(this.g.factory.gunScenes[id], WEAPON_BY_ID[id], eq).group;
       const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
       const holder = new THREE.Group(); g.position.sub(c); holder.add(g); holder.userData.size = Math.max(sz.x, sz.y, sz.z);
       holder.traverse(o => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
-      pv.guns[id] = holder;
+      pv.guns[key] = holder;
     }
-    pv.pivot.clear(); pv.pivot.add(pv.guns[id]); pv.size = pv.guns[id].userData.size; pv.spin = 0.6; pv.pivot.rotation.y = -Math.PI / 2 - 0.35; pv.t = 0; // start side-on, muzzle to the right
+    pv.pivot.clear(); pv.pivot.add(pv.guns[key]); pv.size = pv.guns[key].userData.size; pv.spin = 0.6; pv.pivot.rotation.y = -Math.PI / 2 - 0.35; pv.t = 0; // start side-on, muzzle to the right
     // callout anchors in the gun's local frame: muzzle end, top centre (optic / sights), butt end
-    const bb = new THREE.Box3().setFromObject(pv.guns[id]); const ax = (bb.max.x - bb.min.x) > (bb.max.z - bb.min.z) ? 'x' : 'z', V = (u, y) => ax === 'x' ? new THREE.Vector3(-u, y, 0) : new THREE.Vector3(0, y, u); /* rotation -90° about y: local -z (or +x) is the muzzle side */
+    const bb = new THREE.Box3().setFromObject(pv.guns[key]); const ax = (bb.max.x - bb.min.x) > (bb.max.z - bb.min.z) ? 'x' : 'z', V = (u, y) => ax === 'x' ? new THREE.Vector3(-u, y, 0) : new THREE.Vector3(0, y, u); /* rotation -90° about y: local -z (or +x) is the muzzle side */
     const lo = ax === 'x' ? -bb.max.x : bb.min.z, hi = ax === 'x' ? -bb.min.x : bb.max.z;
     pv.anchors = { barrel: V(hi * 0.84, bb.max.y * 0.2), optic: V((lo + hi) * 0.5 + (hi - lo) * 0.04, bb.max.y * 0.9), stock: V(lo * 0.8, bb.max.y * 0.4) };
   }

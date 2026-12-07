@@ -180,6 +180,7 @@ export class Destruct {
     if (!auth) return;
     const D = o.dmg ?? 160, occ = o.occ || [], by = o.by;
     if (!mpOn || mp.mode === 'coop') for (const e of g.enemies) if (!e.dead) { const d = e.pos.distanceTo(c); if (d < R) e.damage(D * (1 - d / R) + 20, e.pos.clone().sub(c).normalize(), false); }
+    if (g.hostages) for (const h of g.hostages) if (!h.dead) { const d = h.pos.distanceTo(c); if (d < R) h.damage(D * (1 - d / R) + 20, h.pos.clone().sub(c).normalize(), false); }
     if (mpOn) {
       for (const p of mp.players.values()) { const inV = occ.includes(p.id); const pos = inV ? c : mp.posOf(p.id); if (!pos || p.dead) continue; const d = pos.distanceTo(c); if (d < R) mp.applyDamage(p.id, inV ? 70 : (D - 10) * (1 - d / R) + 15, by ?? -1, c.clone(), false, o.kind || 'explosion'); }
     } else { const d = g.player.pos.distanceTo(c); if (d < R) g.player.damage(occ.includes('local') ? 70 : (D - 10) * (1 - d / R) + 15, c.clone()); }

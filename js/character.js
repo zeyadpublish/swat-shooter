@@ -1,6 +1,7 @@
 // Character instances built from the SWAT GLB: skeleton clone, tint, procedural rifle, animation controller,
 // procedural aim pitch on the spine, and bone-driven hitboxes.
 import * as THREE from 'three';
+import { decorateGun } from './attach.js';
 import * as SkeletonUtils from '../libs/three/addons/utils/SkeletonUtils.js';
 
 export const DIRS = ['forward', 'forward right', 'right', 'backward right', 'backward', 'backward left', 'left', 'forward left'];
@@ -16,13 +17,13 @@ export function dirIndexFromInput(strafe, fwd) { // strafe +right, fwd +forward
 }
 
 // Guns (see weapons.js). The outer group's origin is the grip point so it can be parented straight onto the right-hand bone.
-export function buildGun(template, def) {
+export function buildGun(template, def, eq) {
   const outer = new THREE.Group(); const inner = template.clone(true); inner.position.fromArray(def.grip).negate(); outer.add(inner);
   inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const muzzle = new THREE.Object3D(); muzzle.position.fromArray(def.muzzle); inner.add(muzzle);
   const eject = new THREE.Object3D(); eject.position.fromArray(def.eject); inner.add(eject);
   const fore = new THREE.Object3D(); fore.position.fromArray(def.fore || def.muzzle); inner.add(fore);
-  return { group: outer, muzzle, eject, fore, mag: (def.magNode && inner.getObjectByName(def.magNode)) || new THREE.Object3D(), def };
+  return decorateGun({ group: outer, muzzle, eject, fore, mag: (def.magNode && inner.getObjectByName(def.magNode)) || new THREE.Object3D(), def }, def, eq);
 }
 
 // Some gun models ship as skinned meshes (rigged for animation). A plain clone() would leave them bound to the
@@ -130,14 +131,15 @@ export class Character {
   kick(a = 1) { this.kickV = Math.min(1.6, this.kickV + a); }
   // swap the weapon model in the right hand (models are built once per character and cached)
   setGun(id) {
-    if (this.gunId === id) return;
+    const eq = this.eqMap && this.eqMap[id], key = eq && Object.keys(eq).length ? id + ':' + Object.keys(eq).sort().map(k => eq[k]).join('+') : id;
+    if (this.gunKey === key) return;
     if (this.gun) this.gunBone.remove(this.gun);
-    let g = this.guns[id];
+    let g = this.guns[key];
     if (!g) {
-      g = this.guns[id] = buildGun(this.f.gunScenes[id], this.f.weapons[id]);
+      g = this.guns[key] = buildGun(this.f.gunScenes[id], this.f.weapons[id], eq);
       g.group.scale.setScalar(this.gunS);
     }
-    this.gunId = id; this.gun = g.group; this.muzzle = g.muzzle; this.eject = g.eject; this.fore = g.fore; this.mag = g.mag; this.mag.visible = true;
+    this.gunId = id; this.gunKey = key; this.gun = g.group; this.muzzle = g.muzzle; this.eject = g.eject; this.fore = g.fore; this.mag = g.mag; this.mag.visible = true;
     this.gun.quaternion.copy(this.gunQ); this.gun.position.copy(this.gunP);
     this.gunBone.add(this.gun); this.gun.updateMatrixWorld(true);
   }

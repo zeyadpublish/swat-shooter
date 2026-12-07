@@ -1,6 +1,6 @@
 // Service worker: makes the game installable and caches the mobile asset set for fast reloads.
 // Paths are relative to the worker's location, so it works under any sub-path (e.g. /swat-shooter/).
-const CACHE = 'swat-v2.0.0';
+const CACHE = 'swat-v2.1.0';
 const BASE = new URL('./', self.location).href;
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'assets/ui/icon-192.png'];
 self.addEventListener('install', (e) => {
@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request; if (req.method !== 'GET' || !req.url.startsWith(BASE)) return;
   const path = req.url.slice(BASE.length).split('?')[0];
   // big, versioned-by-content files: cache first (mobile assets, three.js, PeerJS, UI images, fonts)
-  if (/^(assets-mobile|libs|assets\/ui|assets\/fonts)\//.test(path)) {
+  if (/^(assets-mobile|libs|sfx|assets\/ui|assets\/fonts)\//.test(path)) {
     e.respondWith(caches.open(CACHE).then(async c => {
       const hit = await c.match(req); if (hit) return hit;
       const res = await fetch(req); if (res.ok && res.status === 200) c.put(req, res.clone()); return res;

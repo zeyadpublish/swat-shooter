@@ -86,7 +86,7 @@ export class FX {
     this.NS = 400; this.spPos = new Float32Array(this.NS * 3); this.spVel = new Float32Array(this.NS * 3); this.spLife = new Float32Array(this.NS); this.spIdx = 0;
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(this.spPos, 3));
     this.sparks = new THREE.Points(sg, new THREE.PointsMaterial({ color: new THREE.Color(14, 7, 2), size: 0.09, map: radialTex([[0, 'rgba(255,255,255,1)'], [0.4, 'rgba(255,220,150,0.9)'], [1, 'rgba(255,150,40,0)']], 32), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    this.sparks.frustumCulled = false; scene.add(this.sparks);
+    this.sparks.frustumCulled = false; this.sparks.visible = false; scene.add(this.sparks); // only drawn while sparks fly (saves a draw call when idle)
     for (let i = 0; i < this.NS; i++) this.spPos[i * 3 + 1] = -100;
     // puffs (dust/blood/smoke)
     this.puffTex = radialTex([[0, 'rgba(255,255,255,0.9)'], [0.4, 'rgba(255,255,255,0.35)'], [1, 'rgba(255,255,255,0)']]);
@@ -120,7 +120,7 @@ export class FX {
     this.ND = 180; const dg = new THREE.BoxGeometry(1, 1, 1);
     this.deb = new THREE.InstancedMesh(dg, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0.1 }), this.ND); this.deb.frustumCulled = false; this.deb.castShadow = false;
     this.debS = []; const hide = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < this.ND; i++) { this.deb.setMatrixAt(i, hide); this.deb.setColorAt(i, new THREE.Color(1, 1, 1)); this.debS.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, floor: 0 }); }
-    this.deb.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(this.deb); this.dbi = 0; this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
+    this.deb.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.deb.visible = false; scene.add(this.deb); this.dbi = 0; this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
     // shockwave ring
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.2, 1.4), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide }));
     this.ring.visible = false; this.ringLife = 0; scene.add(this.ring);
@@ -163,6 +163,7 @@ export class FX {
     t.speed = Math.max(600, t.len / 0.09); t.streak = Math.min(7, 2.2 + t.len * 0.07);
   }
   sparksAt(p, n, normal, color) {
+    if (n > 0) this.sparks.visible = true;
     for (let k = 0; k < n; k++) {
       const i = this.spIdx = (this.spIdx + 1) % this.NS;
       this.spPos[i * 3] = p.x; this.spPos[i * 3 + 1] = p.y; this.spPos[i * 3 + 2] = p.z;
@@ -237,7 +238,7 @@ export class FX {
       const sz = size * (0.5 + Math.random()); d.s.set(sz, sz * (0.4 + Math.random() * 0.6), sz * (0.6 + Math.random() * 0.8)); d.life = life * (0.7 + Math.random() * 0.6); d.floor = 0.02; d.awake = true;
       this.deb.setColorAt(i, col.clone().multiplyScalar(0.75 + Math.random() * 0.4));
     }
-    this.deb.instanceColor.needsUpdate = true; this.debAny = true;
+    this.deb.instanceColor.needsUpdate = true; this.debAny = true; this.deb.visible = true;
   }
   shockwave(c, R = 8) { this.ring.position.set(c.x, c.y - 0.6, c.z); this.ring.visible = true; this.ringLife = 0.45; this.ringR = R; this.ring.scale.setScalar(0.5); }
   flame(p, s = 0.6) { const f = this.fire.find(x => x.life <= 0); if (!f) return; f.s.visible = true; f.life = f.max = 0.35 + Math.random() * 0.3; f.size = s * (0.7 + Math.random() * 0.6); f.s.position.copy(p); f.vel.set((Math.random() - 0.5) * 0.6, 1.2 + Math.random(), (Math.random() - 0.5) * 0.6); f.s.scale.setScalar(f.size); }
@@ -270,7 +271,7 @@ export class FX {
         if (d.awake) { awake = true; d.v.y -= 12 * dt; d.p.addScaledVector(d.v, dt); this._q.setFromEuler(this._e.set(d.w.x * dt, d.w.y * dt, d.w.z * dt)); d.q.multiply(this._q);
           if (d.p.y < d.floor + d.s.y * 0.5) { d.p.y = d.floor + d.s.y * 0.5; d.v.y *= -0.3; d.v.x *= 0.55; d.v.z *= 0.55; d.w.multiplyScalar(0.5); if (Math.abs(d.v.y) < 0.4 && d.v.lengthSq() < 0.3) d.awake = false; } }
         const sc = d.life < 0.5 ? d.s.clone().multiplyScalar(d.life / 0.5) : d.s; m.compose(d.p, d.q, sc); this.deb.setMatrixAt(i, m); }
-      this.deb.instanceMatrix.needsUpdate = true; if (!awake) this.debAny = this.debS.some(d => d.life > 0); }
+      this.deb.instanceMatrix.needsUpdate = true; if (!awake) { this.debAny = this.debS.some(d => d.life > 0); if (!this.debAny) this.deb.visible = false; } }
     for (const h of this.hits) if (h.life > 0) { h.life -= dt; h.sp.material.opacity = Math.max(0, Math.min(1, h.life / 0.06)); h.sp.scale.multiplyScalar(1 + dt * 4); if (h.life <= 0) h.sp.visible = false; }
     let any = false;
     for (let i = 0; i < this.NS; i++) if (this.spLife[i] > 0) {
@@ -278,7 +279,7 @@ export class FX {
       this.spPos[i * 3] += this.spVel[i * 3] * dt; this.spPos[i * 3 + 1] += this.spVel[i * 3 + 1] * dt; this.spPos[i * 3 + 2] += this.spVel[i * 3 + 2] * dt;
       if (this.spLife[i] <= 0) this.spPos[i * 3 + 1] = -100;
     }
-    if (any) this.sparks.geometry.attributes.position.needsUpdate = true;
+    if (any) this.sparks.geometry.attributes.position.needsUpdate = true; this.sparks.visible = any;
     for (const q of this.puffs) if (q.life > 0) {
       q.life -= dt; const k = 1 - q.life / q.max;
       q.s.position.addScaledVector(q.vel, dt); q.vel.multiplyScalar(1 - 2 * dt);

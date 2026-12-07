@@ -19,7 +19,7 @@ export class Enemy {
     this.c.play('idle', { fade: 0 });
   }
   // co-op multiplayer: hunt the nearest operator
-  get player() { const mp = this.g.mp; return mp && mp.active && mp.mode === 'coop' ? mp.coopTarget(this) : this.g.player; }
+  get player() { const mp = this.g.mp; if (this.tgt && !this.tgt.dead) return this.tgt; return mp && mp.active && mp.mode === 'coop' ? mp.coopTarget(this) : this.g.player; }
   head() { return this.pos.clone().add(new THREE.Vector3(0, this.crouch ? 1.05 : 1.55, 0)); }
   alert() { if (!this.dead && !this.alerted) { this.alerted = true; if (this.state === 'patrol') { this.state = 'chase'; this.path = null; } } }
   follow(dt, speed) {
@@ -32,12 +32,19 @@ export class Enemy {
     return false;
   }
   update(dt) {
-    const g = this.g, p = this.player;
+    const g = this.g; this.tgtT = (this.tgtT || 0) - dt; if (this.tgtT <= 0 && !this.dead) { this.tgtT = 0.5; this.tgt = g.squad && g.squad.members.length ? g.squad.pickFor(this) : null; }
+    const p = this.player;
     if (this.dead) {
       this.deadT += dt; if (this.deadT > 6) this.c.root.position.y -= dt * 0.45; // bodies sink away after ~6 s
       this.c.update(dt); return;
     }
     const toP = p.pos.clone().sub(this.pos); const dist = Math.hypot(toP.x, toP.z);
+    if (this.stun > 0) { // v2.1 flashbang / door-blast: blind, staggering, no shooting
+      this.stun -= dt; this.canSee = false; this.percT = 0.2; this.react = 0.6 + Math.random() * 0.4; this.burst = 0; this.crouch = false; this.c.aimPitch *= 0.9; this.c.upperTarget = 0;
+      this.c.yaw += Math.sin(g.time * 2.1 + this.pos.x) * dt * 1.4; this.pos.addScaledVector(fwdVec(this.c.yaw), 0.35 * dt * Math.sin(g.time * 1.3));
+      resolveCircle(g.world.boxes, this.pos, this.radius, 1.8); this.pos.y = groundHeight(g.world.boxes, this.pos, this.radius, 0.45);
+      this.c.play('idle', { fade: 0.2 }); this.c.root.position.copy(this.pos); this.c.update(dt); if (this.stun <= 0) { this.state = 'chase'; this.path = null; } return;
+    }
     // perception
     this.percT -= dt;
     if (this.percT <= 0) {
@@ -129,7 +136,7 @@ export class Enemy {
       if (wh.box.owner && wh.box.owner.damage) wh.box.owner.damage(this.dmg * 0.6, null);
       return;
     }
-    if (hit) { g.fx.tracer(muzzle, chest, true); p.damage(this.dmg * (0.85 + Math.random() * 0.3), this.pos.clone()); }
+    if (hit) { g.fx.tracer(muzzle, chest, true); p.damage(this.dmg * (0.85 + Math.random() * 0.3), this.pos.clone(), 'bullet'); }
     else {
       const end = wh ? wh.point : muzzle.clone().addScaledVector(dir, 120);
       g.fx.tracer(muzzle, end, true);

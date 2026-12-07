@@ -10,17 +10,22 @@ export const MISSIONS = [
   { id: 'c2', map: 'city', name: 'HOLD THE LINE', lvl: 2, par: 240, coins: 200, xp: 800, obj: [{ t: 'waves', n: 3 }], brief: 'Reinforcements are converging on the intersection. Hold your ground for three assault waves.' },
   { id: 'c3', map: 'city', name: 'HIGH VALUE', lvl: 3, par: 180, coins: 250, xp: 900, obj: [{ t: 'hvt' }], brief: 'The crew\'s leader is holed up in the north-west building with his guards. Take him down.' },
   { id: 'c4', map: 'city', name: 'LAST OUT', lvl: 4, par: 200, coins: 300, xp: 1000, obj: [{ t: 'kill', n: 6 }, { t: 'reach', at: 'extract' }], brief: 'Break the ambush, then fight your way to the parking lot for extraction.' },
+  { id: 'c5', map: 'city', name: 'HOSTAGE CRISIS', lvl: 4, par: 260, coins: 380, xp: 1150, obj: [{ t: 'hostage', n: 3 }, { t: 'reach', at: 'extract' }], brief: 'Three civilians are tied up in the south building. Breach, cut them loose and bring them out. A civilian down means the job is a failure.' },
+  { id: 'c6', map: 'city', name: 'TICKING CLOCK', lvl: 5, par: 150, coins: 420, xp: 1250, obj: [{ t: 'defuse', n: 1, secs: 150 }], brief: 'A device is armed inside the north-east building and the clock is already running. Get in, get to it and hold to defuse before it blows.' },
   { id: 'd1', map: 'desert', name: 'DUST MARKET', lvl: 3, par: 180, coins: 300, xp: 1000, obj: [{ t: 'kill', n: 10 }], brief: 'Insurgents are using the covered market as a staging area. Sweep the town and clear them out.' },
   { id: 'd2', map: 'desert', name: 'HOLD THE SQUARE', lvl: 4, par: 150, coins: 350, xp: 1100, obj: [{ t: 'defend', at: 'defend', secs: 60 }], brief: 'Hold the market square until the convoy is through. Stay inside the zone; the clock only runs while you hold it.' },
   { id: 'd3', map: 'desert', name: 'SANDSTORM EXFIL', lvl: 5, par: 240, coins: 400, xp: 1300, obj: [{ t: 'hvt' }, { t: 'reach', at: 'extract' }], brief: 'Find the bomb maker in the north-west house, eliminate him and get to the south-west gate before the storm.' },
+  { id: 'd4', map: 'desert', name: 'SAFE HOUSE', lvl: 5, par: 260, coins: 450, xp: 1350, obj: [{ t: 'hostage', n: 3 }, { t: 'reach', at: 'extract' }], brief: 'Insurgents are holding three civilians in the big house on the east side. Go through the door, free them and get them to the gate. Do not hit a civilian.' },
+  { id: 'd5', map: 'desert', name: 'TWO DEVICES', lvl: 6, par: 240, coins: 500, xp: 1450, obj: [{ t: 'defuse', n: 2, secs: 200 }], brief: 'Two devices are armed, one in the flat-roof house east of the square and one in the north-west compound. One timer for both. Move.' },
   { id: 'b1', map: 'base', name: 'PERIMETER BREACH', lvl: 5, par: 300, coins: 400, xp: 1300, obj: [{ t: 'waves', n: 4 }], brief: 'Hostiles have cut through the fence. Hold the base against four waves until the quick-reaction force arrives.' },
   { id: 'b2', map: 'base', name: 'HANGAR SWEEP', lvl: 6, par: 220, coins: 450, xp: 1500, obj: [{ t: 'kill', n: 14 }], brief: 'Infiltrators are hiding among the hangars and containers. Sweep the base and clear all of them.' },
   { id: 'b3', map: 'base', name: 'FINAL STAND', lvl: 7, par: 260, coins: 600, xp: 2000, obj: [{ t: 'defend', at: 'defend', secs: 75 }, { t: 'reach', at: 'extract' }], brief: 'Secure the helipad for the evacuation flight, then board when it lands. This is the last one.' },
 ];
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map(m => [m.id, m]));
-export const objText = (o) => o.t === 'kill' ? `Clear the area (${o.n} hostiles)` : o.t === 'waves' ? `Survive ${o.n} waves` : o.t === 'hvt' ? 'Eliminate the high-value target' : o.t === 'reach' ? 'Reach the extraction point' : `Defend the zone for ${o.secs} s`;
+export const objText = (o) => o.t === 'kill' ? `Clear the area (${o.n} hostiles)` : o.t === 'waves' ? `Survive ${o.n} waves` : o.t === 'hvt' ? 'Eliminate the high-value target' : o.t === 'reach' ? 'Reach the extraction point' : o.t === 'hostage' ? `Rescue the hostages (${o.n})` : o.t === 'defuse' ? (o.n > 1 ? `Defuse the ${o.n} devices` : 'Defuse the device') : `Defend the zone for ${o.secs} s`;
 export const camp = () => { const P = prog(); P.camp = P.camp || {}; return P.camp; }; // { missionId: bestStars }
-export const unlocked = (i) => i === 0 || (camp()[MISSIONS[i - 1].id] || 0) > 0;
+// v2.1: new missions were slotted into the middle of the list, so anything already beaten (or followed by a beaten one) stays open
+export const unlocked = (i) => i === 0 || (camp()[MISSIONS[i - 1].id] || 0) > 0 || MISSIONS.slice(i).some(m => (camp()[m.id] || 0) > 0);
 
 const $ = (id) => document.getElementById(id);
 export class Campaign {
@@ -29,7 +34,7 @@ export class Campaign {
     // world-space objective marker: a gold light column + ground ring
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 40, 16, 1, true), mat); this.beam.position.y = 20;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.0, 48), mat.clone()); this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.06;
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(3.6, 4.0, 28), mat.clone()); this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.06;
     this.marker = new THREE.Group(); this.marker.add(this.beam, this.ring); this.marker.visible = false; g.scene.add(this.marker);
   }
   get step() { return this.cur ? this.cur.obj[this.si] : null; }
@@ -39,9 +44,10 @@ export class Campaign {
   }
   // called by startGame when a mission is active
   begin() {
-    const g = this.g; this.si = -1; this.t0 = g.time; this.done = false; this.kills = 0; this.hvt = null;
+    const g = this.g; if (g.ops) g.ops.clear(); this.si = -1; this.t0 = g.time; this.done = false; this.kills = 0; this.hvt = null;
     g.wave = this.cur.lvl; document.body.classList.add('campaign');
     g.hud.banner(this.cur.name, MAP_BY_ID[this.cur.map].name, 3);
+    g.notifyMsg && g.notifyMsg('COMMAND', `${this.cur.name}: ${this.cur.brief}`, true);
     this.next();
   }
   next() {
@@ -54,12 +60,15 @@ export class Campaign {
       const P = g.world.points; const e = g.spawnEnemy(P.hvt, 'merc3'); e.hp = 360; e.hvt = true; e.state = 'patrol'; e.alerted = false; this.hvt = e;
       for (const [x, z] of P.hvtGuard) g.spawnEnemy(new THREE.Vector3(x, 0, z));
     }
+    if (o.t === 'hostage') g.ops.startHostage(o); else if (o.t === 'defuse') g.ops.startDefuse(o);
     this.updatePanel();
   }
+  objLine() { const o = this.step; return o && !this.done ? `${this.cur.name}: ${objText(o)}` : this.cur ? this.cur.name : ''; }
   // objective point in world space (for the minimap + marker)
   radarPoint() {
     const o = this.step; if (!o || this.done) return null;
     if (o.t === 'hvt') return this.hvt && !this.hvt.dead ? this.hvt.pos : null;
+    if (o.t === 'hostage' || o.t === 'defuse') return this.g.ops.nextPoint();
     if (o.at) return this.g.world.points[o.at];
     return null;
   }
@@ -71,13 +80,15 @@ export class Campaign {
     const p = g.player, alive = g.enemies.filter(e => !e.dead).length;
     // spawning (the waves objective uses the regular wave director)
     if (o.t !== 'waves') {
-      const cap = o.t === 'kill' ? Math.min(6, 2 + this.cur.lvl) : o.t === 'hvt' ? 3 : 4 + (this.cur.lvl > 4 ? 1 : 0);
-      const total = o.t === 'kill' ? o.n : o.t === 'hvt' ? 6 : 999;
+      const cap = o.t === 'kill' ? Math.min(6, 2 + this.cur.lvl) : o.t === 'hvt' ? 3 : o.t === 'hostage' || o.t === 'defuse' ? 2 : 4 + (this.cur.lvl > 4 ? 1 : 0);
+      const total = o.t === 'kill' ? o.n : o.t === 'hvt' ? 6 : o.t === 'hostage' ? 3 : o.t === 'defuse' ? 4 : o.t === 'reach' && this.cur.obj[0].t === 'hostage' ? 2 : 999;
       this.spawnT -= dt;
       if (this.spawnT <= 0 && this.spawned < total && alive < cap) { g.spawnEnemy(); this.spawned++; this.spawnT = o.t === 'kill' ? 1.4 : 3.2; }
     }
     if (o.t === 'kill' && this.cnt >= o.n) this.next();
     else if (o.t === 'hvt' && this.cnt >= 1) this.next();
+    else if (o.t === 'hostage' && g.ops.freedCount() >= o.n) this.next();
+    else if (o.t === 'defuse' && g.ops.allDefused()) this.next();
     else if (o.t === 'reach' && !p.dead && p.pos.distanceTo(g.world.points[o.at]) < 4) this.next();
     else if (o.t === 'defend') { if (!p.dead && p.pos.distanceTo(g.world.points[o.at]) < 8) this.hold += dt; if (this.hold >= o.secs) this.next(); }
     // marker
@@ -92,6 +103,7 @@ export class Campaign {
     if (o.t === 'kill') prog = `${this.cnt} / ${o.n}`;
     else if (o.t === 'waves') prog = `WAVE ${Math.max(1, this.g.wave)} / ${o.n}`;
     else if (o.t === 'hvt') prog = this.hvt && !this.hvt.dead ? `${Math.round(this.g.player.pos.distanceTo(this.hvt.pos))} m` : '';
+    else if (o.t === 'hostage' || o.t === 'defuse') prog = this.g.ops.progText();
     else if (o.t === 'reach') prog = `${Math.round(this.g.player.pos.distanceTo(this.g.world.points[o.at]))} m`;
     else if (o.t === 'defend') prog = `${Math.floor(this.hold)} / ${o.secs} s`;
     const html = `<small>OBJECTIVE ${this.si + 1}/${this.cur.obj.length}</small><b>${objText(o).toUpperCase()}</b><span>${prog}</span>` + (o.t === 'defend' ? `<i style="width:${(this.hold / o.secs * 100).toFixed(1)}%"></i>` : '');
@@ -108,9 +120,10 @@ export class Campaign {
       g.earn.mission = { name: m.name, coins: this.result.coins, xp: this.result.xp }; g.reward(this.result.coins, this.result.xp);
       C[m.id] = Math.max(C[m.id] || 0, st); save();
     }
-    if (win) { g.hud.banner('MISSION COMPLETE', '★'.repeat(st) + '☆'.repeat(3 - st), 2.5); g.gameOverT = 2.6; g.sfx.ui('select'); }
+    if (win) g.notifyMsg && g.notifyMsg('DISPATCH', `${m.name} complete, ${st} star${st > 1 ? 's' : ''}. ${this.result.coins} coins and ${this.result.xp} XP paid out.${this.nextMission() ? ' Next job is ready in Missions.' : ''}`);
+    if (win) { const fin = () => { g.hud.banner('MISSION COMPLETE', '★'.repeat(st) + '☆'.repeat(3 - st), 2.5); g.gameOverT = 2.6; g.sfx.ui('select'); }; if (!(g.killcam && g.killcam.arm(fin))) fin(); } // v2.1: the final kill is replayed first
     else g.gameOverT = Math.max(g.gameOverT, 0.01);
   }
   nextMission() { const i = MISSIONS.indexOf(this.cur); return MISSIONS[i + 1] && unlocked(i + 1) ? MISSIONS[i + 1] : null; }
-  stop() { this.cur = null; this.done = false; this.marker.visible = false; document.body.classList.remove('campaign'); $('objective') && $('objective').classList.add('hidden'); }
+  stop() { if (this.g.ops) this.g.ops.clear(); this.cur = null; this.done = false; this.marker.visible = false; document.body.classList.remove('campaign'); $('objective') && $('objective').classList.add('hidden'); }
 }

@@ -63,10 +63,11 @@ export class TouchControls {
   static get DEFAULTS() { return {
     joybase: { x: 0.14, y: 0.72, d: 0.27 }, tSprint: { x: 0.285, y: 0.50, d: 0.125 }, tMed: { x: 0.065, y: 0.43, d: 0.125 },
     tFire: { x: 0.845, y: 0.70, d: 0.20 }, tCrouch: { x: 0.95, y: 0.86, d: 0.12 }, tReload: { x: 0.95, y: 0.50, d: 0.12 },
-    tAim: { x: 0.70, y: 0.80, d: 0.12 }, tUse: { x: 0.72, y: 0.48, d: 0.13 }, tPause: { x: 0.955, y: 0.10, d: 0.10 },
-    tScore: { x: 0.955, y: 0.265, d: 0.09 }, tChat: { x: 0.955, y: 0.375, d: 0.09 },
+    tAim: { x: 0.70, y: 0.80, d: 0.12 }, tUse: { x: 0.72, y: 0.48, d: 0.13 }, tPause: { x: 0.955, y: 0.10, d: 0.10 }, tPhone: { x: 0.955, y: 0.215, d: 0.09 },
+    tScore: { x: 0.955, y: 0.32, d: 0.09 }, tChat: { x: 0.955, y: 0.425, d: 0.09 },
     // v1.8 bombs + seat switch
     tNade: { x: 0.605, y: 0.66, d: 0.105 }, tC4: { x: 0.835, y: 0.42, d: 0.095 }, tSeat: { x: 0.60, y: 0.30, d: 0.10 },
+    tFlash: { x: 0.545, y: 0.82, d: 0.095 }, tCharge: { x: 0.715, y: 0.30, d: 0.09 }, tKick: { x: 0.60, y: 0.485, d: 0.10 }, tShield: { x: 0.20, y: 0.335, d: 0.09 }, tAct: { x: 0.72, y: 0.48, d: 0.13 }, tSquad: { x: 0.105, y: 0.335, d: 0.085 },
     // v1.8 car controls (reference sheet ref/v18/car-buttons.jpg): steer pair bottom-left, brake + tall gas pedal bottom-right,
     // EXIT tag top-right of the pedals, speed read-out bottom-centre (d of the gas pedal = its height)
     tSteerL: { x: 0.098, y: 0.74, d: 0.235 }, tSteerR: { x: 0.227, y: 0.74, d: 0.235 },
@@ -77,12 +78,12 @@ export class TouchControls {
     const S = Math.min(h, w / 1.7917), st = this.g.settings, left = st.hand === 'left';
     const U = st.ctl || {}, G = st.ctlScale || 1, D = TouchControls.DEFAULTS;
     this.ctl = {};
-    const ids = { ...CTL_IDS, score: 'tScore', chat: 'tChat', nade: 'tNade', c4: 'tC4', seat: 'tSeat' }; for (const id of TouchControls.DRIVE_IDS) ids[id] = id;
+    const ids = { ...CTL_IDS, score: 'tScore', chat: 'tChat', nade: 'tNade', c4: 'tC4', seat: 'tSeat', phone: 'tPhone', flash: 'tFlash', charge: 'tCharge', kick: 'tKick', shield: 'tShield', act: 'tAct', squad: 'tSquad' }; for (const id of TouchControls.DRIVE_IDS) ids[id] = id;
     for (const [k, id] of Object.entries(ids)) {
       const el = $(id); if (!el) continue;
       const d = D[id], u = U[id] || {}, c = CTL[k];
       const fx = u.x ?? d.x, fy = u.y ?? d.y, R = d.d / 2 * S * (u.s || 1) * G;
-      const fixed = id === 'tPause' || id === 'tScore' || id === 'tChat'; // stay top-right for both hands
+      const fixed = id === 'tPause' || id === 'tScore' || id === 'tChat' || id === 'tPhone'; // stay top-right for both hands
       const mirrored = !!el.closest('#tbtns'); // #tbtns flips itself for left-handed
       let cx = fx * w; if (left && (mirrored === fixed)) cx = (1 - fx) * w;
       const cy = fy * h;
@@ -133,6 +134,7 @@ export class TouchControls {
     btn($('tMed'), () => { this.inp.medkitPressed = true; });
     btn($('tSprint'), () => { const t = performance.now(); if (t - (this.runTap || 0) < 300) { this.inp.jumpPressed = true; this.runTap = 0; } else this.runTap = t; this.inp.sprintToggle = !this.inp.sprintToggle; if (!this.inp.sprintToggle) this.setLock(false); }); // double-tap: jump
     btn($('tPause'), () => this.g.pause());
+    btn($('tPhone'), () => this.g.phone && this.g.phone.toggle());
     // tap the ammo panel to reload
     btn($('tSwap'), () => this.g.player.cycle(1));
     btn($('tUse'), () => { this.inp.usePressed = true; });
@@ -140,10 +142,11 @@ export class TouchControls {
     btn($('tSeat'), () => { this.inp.seatPressed = true; });
     btn($('tNade'), () => { this.inp.grenadePressed = true; });
     btn($('tC4'), () => { this.inp.c4Pressed = true; });
+    btn($('tFlash'), () => { this.inp.flashPressed = true; }); btn($('tCharge'), () => { this.inp.chargePressed = true; }); btn($('tKick'), () => { this.inp.kickPressed = true; }); btn($('tShield'), () => { this.inp.shieldPressed = true; }); btn($('tSquad'), () => { this.g.squadRadial && this.g.squadRadial.toggle(); }); btn($('tAct'), () => { this.inp.useHeld = true; }, () => { this.inp.useHeld = false; });
     // driving pad (shown instead of the joystick while driving): steer left / right, gas, brake-reverse, horn, camera
     this.inp.drive = { l: false, r: false, gas: false, brake: false };
     for (const [id, key] of [['tSteerL', 'l'], ['tSteerR', 'r'], ['tGas', 'gas'], ['tBrake', 'brake']]) btn($(id), () => { this.inp.drive[key] = true; }, () => { this.inp.drive[key] = false; });
-    btn($('tHorn'), () => { this.g.sfx.horn && this.g.sfx.horn(); });
+    btn($('tHorn'), () => { this.g.hornKey ? this.g.hornKey() : this.g.sfx.horn && this.g.sfx.horn(); });
     btn($('tCam'), () => { this.g.driveCamFar = !this.g.driveCamFar; $('tCam').classList.toggle('on', !!this.g.driveCamFar); });
     // ammo panel: tap a weapon slot to switch, swipe left/right to cycle, tap elsewhere for the next weapon
     const ab = $('ammobox'); let sw = null;

@@ -19,10 +19,11 @@ import { MAPS, MAP_BY_ID } from './maps.js';
 import { Campaign } from './campaign.js';
 import { raycastBoxes } from './physics.js';
 import { CharacterFactory, ENEMY_LOOKS, enemyLook, RIGS } from './character.js';
+import { Killcam } from './killcam.js'; import { Phone } from './phone.js'; import { TimeOfDay } from './tod.js'; import { Route } from './route.js'; import { Squad } from './squad.js'; import { SquadRadial } from './radial.js'; import { PhotoMode } from './photo.js'; import { Radio } from './radio.js'; import { Attachments } from './attach.js';
 import { FX } from './fx.js';
 import { Vehicles } from './vehicle.js';
 import { Destruct } from './destruct.js';
-import { Bombs } from './bombs.js';
+import { Bombs } from './bombs.js'; import { Breach } from './breach.js'; import { Ops } from './ops.js';
 import { Sfx } from './audio.js';
 import { Player, fwdVec, rightVec } from './player.js';
 import { Enemy } from './enemy.js';
@@ -171,7 +172,7 @@ class HUD {
     if (mm.roads) { x.fillStyle = '#4a5058'; x.fillRect(P(-6), 0, 12 * S, c.height); x.fillRect(0, P(-6), c.width, 12 * S); // roads
       x.fillStyle = 'rgba(255,214,90,.55)'; x.fillRect(P(-0.2), 0, 0.4 * S, c.height); x.fillRect(0, P(-0.2), c.width, 0.4 * S); }
     else { x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(P(-4.5), 0, 9 * S, c.height); x.fillRect(0, P(-4), c.width, 8 * S); }
-    for (const b of this.g.world.boxes) {
+    for (const b of this.g.world.boxes) { if (b.door) continue;
       const h = b.max.y - b.min.y, w = b.max.x - b.min.x, d = b.max.z - b.min.z;
       if (b.min.y > 0.5 || w * d > 6000 || h < 0.6) continue;
       x.fillStyle = h > 4 ? mm.hi : mm.lo;
@@ -180,6 +181,7 @@ class HUD {
     }
     this.map = c; this.mapS = S; this.mapN = N;
   }
+  noisePing() { if (!this.pings) this.pings = []; const t = this.g.time; if (!this.pings.length || t - this.pings[this.pings.length - 1] > 0.22) this.pings.push(t); }
   drawRadar() {
     if (!this.map) this.buildMap();
     const ctx = this.radar, W = ctx.canvas.width, g = this.g, p = g.player, R = 38; // metres shown to the edge
@@ -209,12 +211,21 @@ class HUD {
     { const o = g.campaign && g.campaign.radarPoint(); if (o) { // campaign objective marker (gold diamond, clamped to the edge)
       let dx = (o.x - p.pos.x) * k, dz = (o.z - p.pos.z) * k; const m = Math.hypot(dx, dz), lim = W / 2 - 12; if (m > lim) { dx *= lim / m; dz *= lim / m; }
       ctx.save(); ctx.translate(dx, dz); ctx.rotate((rot ? -p.yaw : 0) + Math.PI / 4); ctx.fillStyle = '#e4c45a'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3; ctx.fillRect(-9, -9, 18, 18); ctx.strokeRect(-9, -9, 18, 18); ctx.restore(); } }
+    if (g.squad) for (const m of g.squad.radar()) { let dx = (m.pos.x - p.pos.x) * k, dz = (m.pos.z - p.pos.z) * k; const mm = Math.hypot(dx, dz), lim = W / 2 - 9; if (mm > lim) { dx *= lim / mm; dz *= lim / mm; }
+      ctx.fillStyle = '#5ea8f0'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(dx, dz, 7, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (g.hostages) for (const h of g.hostages) { if (h.dead) continue; let dx = (h.pos.x - p.pos.x) * k, dz = (h.pos.z - p.pos.z) * k; const mm = Math.hypot(dx, dz), lim = W / 2 - 9; if (mm > lim) { dx *= lim / mm; dz *= lim / mm; }
+      ctx.fillStyle = h.state === 'bound' ? '#ffffff' : '#5fe08a'; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(dx, dz, 6, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (g.waypoint) { let dx = (g.waypoint.x - p.pos.x) * k, dz = (g.waypoint.z - p.pos.z) * k; const mm = Math.hypot(dx, dz), lim = W / 2 - 12; if (mm > lim) { dx *= lim / mm; dz *= lim / mm; }
+      ctx.save(); ctx.translate(dx, dz); ctx.rotate(rot ? -p.yaw : 0); ctx.fillStyle = '#f2c84a'; ctx.strokeStyle = '#1a1405'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(-9, -8); ctx.lineTo(9, -8); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
     for (const it of g.pickups ? g.pickups.items : []) {
       let dx = (it.pos.x - p.pos.x) * k, dz = (it.pos.z - p.pos.z) * k; const m = Math.hypot(dx, dz), lim = W / 2 - 9;
       if (m > lim) { dx *= lim / m; dz *= lim / m; }
       ctx.fillStyle = '#ffc94a'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 2; ctx.fillRect(dx - 5, dz - 5, 10, 10); ctx.strokeRect(dx - 5, dz - 5, 10, 10);
     }
     ctx.restore();
+    // noise rings: every unsuppressed shot is heard (and shown) - a suppressor keeps the map quiet
+    if (this.pings && this.pings.length) { ctx.save(); ctx.translate(W / 2, W / 2); this.pings = this.pings.filter(t => g.time - t < 1);
+      for (const t of this.pings) { const a = g.time - t; ctx.strokeStyle = `rgba(255,210,90,${(0.6 * (1 - a)).toFixed(2)})`; ctx.lineWidth = 3 * (1 - a) + 1; ctx.beginPath(); ctx.arc(0, 0, 12 + a * (W * 0.44), 0, 7); ctx.stroke(); } ctx.restore(); }
     // view cone + player arrow (facing up, or turning with the player on a north-up map)
     ctx.save(); ctx.translate(W / 2, W / 2); if (!rot) ctx.rotate(-p.yaw);
     const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, W * 0.48); gr.addColorStop(0, 'rgba(255,255,255,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
@@ -249,6 +260,8 @@ class HUD {
     }
     const scoped = p.weapon.scope && g.aimT > 0.85 && !p.switching && !p.dead && p.reloading <= 0;
     $('scope').classList.toggle('on', !!scoped); $('hud').classList.toggle('scoped', !!scoped);
+    { const W = p.weapon, ret = W.reticle && W.reticle !== 'scope' && !scoped ? W.eq.optic : null, o = $('optic'), on = !!ret && g.aimT > 0.3 && !p.switching && !p.dead && p.reloading <= 0;
+      if (on) { o.dataset.k = ret; o.style.opacity = Math.min(1, (g.aimT - 0.3) / 0.5).toFixed(2); } else o.style.opacity = 0; $('hud').classList.toggle('optic', on && g.aimT > 0.6); }
     this.set('stance', p.crouch ? 'CROUCHED' : p.sprint ? 'SPRINTING' : p.aiming ? 'AIMING' : 'STANDING');
     // health segments
     const hp = Math.max(0, p.health);
@@ -322,7 +335,11 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, this.lite ? 240 : 600);
     this.clock = new THREE.Clock(); this.time = 0; this.state = 'loading'; this.shake = 0;
     this.input = { keys: {}, fire: false, aim: false, jumpPressed: false, reloadPressed: false };
-    this.sfx = new Sfx(); this.sfx.setVolume(this.settings.vol, this.settings.fxVol, this.settings.uiVol);
+    this.sfx = new Sfx(); this.sfx.setVolume(this.settings.vol, this.settings.fxVol, this.settings.uiVol); this.sfx.surfaceAt = (pos) => { // v2.1 footstep surface: the box under the feet, else the map's ground
+      const p = pos || (this.player && this.player.pos); if (!p || !this.world) return 'concrete'; let best = null, g0 = -1;
+      for (const b of this.world.boxes) { if (b.max.y > p.y + 0.35 || b.max.y <= g0) continue; if (p.x < b.min.x || p.x > b.max.x || p.z < b.min.z || p.z > b.max.z) continue; g0 = b.max.y; best = b; }
+      const m = best && (best.mat || best.kind); if (m === 'metal' || m === 'wood' || m === 'sand') return m; if (best && best.max.y > 0.3) return 'concrete';
+      const id = this.world.mapId; return id === 'desert' ? 'sand' : id === 'base' ? 'gravel' : 'concrete'; };
     this.enemies = []; this.shoulder = 1; this.aimT = 0; this.camBack = 2.6; this.pivotY = 1.6; this.fpsAcc = [];
     this.settingsUI = new SettingsUI(this);
     this.hud = new HUD(this); this.ui = new UI(this); this.kills = 0; this.score = 0; this.wave = 0; this.waveKills = 0; this.waveTotal = 0;
@@ -364,13 +381,14 @@ class Game {
     this.player = new Player(this, pc);
     this.pickups = new Pickups(this); this.hud.weaponChanged(); this.hud.applyCrosshair();
     this.destruct = new Destruct(this); this.destruct.restore();
-    this.vehicles = new Vehicles(this); this.bombs = new Bombs(this);
+    this.vehicles = new Vehicles(this); this.bombs = new Bombs(this); this.breach = new Breach(this); this.ops = new Ops(this);
     this.ui.progress(0.95, 'Preparing the city…');
     this.sfx.onSubtitle = (t) => this.hud.subtitle(t.toUpperCase());
-    this.sfx.occluder = (pos) => { const c = this.camera.position, d = pos.clone().sub(c), L = d.length(); if (L < 2 || L > 60) return false; d.divideScalar(L); const h = raycastBoxes(this.world.boxes, c, d, L - 0.8); return !!h; };
+    this.sfx.occluder = (pos) => { const c = this.camera.position, d = new THREE.Vector3(pos.x, pos.y, pos.z).sub(c), L = d.length(); if (L < 2 || L > 60) return false; d.divideScalar(L); const h = raycastBoxes(this.world.boxes, c, d, L - 0.8); return !!h; };
     this.vis = new Visuals(this); this.setupPost(); this.applySettings(); this.applyEnv(); this.vis.onMap();
     this.mp = new MP(this); this.voice = new Voice(this); this.menuSet = new MenuSet(this);
     this.campaign = new Campaign(this);
+    this.tod = new TimeOfDay(this); this.route = new Route(this); this.squad = new Squad(this); this.squadRadial = new SquadRadial(this); this.photoMode = new PhotoMode(this); this.radio = new Radio(this.sfx); this.attach = new Attachments(this); this.killcam = new Killcam(this); this.timeScale = 1; this.phone = new Phone(this);
     this.meta = new Meta(this); this.bindUI(); this.bindInput(); this.resetEarn();
     this.setPlayerTint(this.opLook());
     if (MOBILE) { this.touch = new TouchControls(this); this.ui.applyLayout(); }
@@ -454,6 +472,7 @@ class Game {
   applyReflections() {
     const on = !!this.settings.rt, e = this.world.env;
     if (e) this.scene.environmentIntensity = e.envI * (on ? 1.7 : 1);
+    if (this.tod && this.tod.custom) this.tod.apply();
     this.scene.traverse(o => { if (!o.isMesh || !o.material || o.userData.char) return; for (const m of [].concat(o.material)) { if (m.roughness === undefined) continue; if (m.userData.r0 === undefined) m.userData.r0 = m.roughness; m.roughness = on ? m.userData.r0 * 0.6 : m.userData.r0; } });
   }
   applySettings() {
@@ -517,17 +536,19 @@ class Game {
     const prev = this.gpuSets();
     this.world.build({ lite: this.lite, lowShadow: this.tier === 'low', floorCap: this.floorCap(), map: id });
     if (this.vehicles) this.vehicles.setSpawns(this.world.vehicleSpawns);
-    if (this.fx && this.fx.clearDecals) this.fx.clearDecals(); this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
+    if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); if (this.fx && this.fx.clearDecals) this.fx.clearDecals(); this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
     if (this.player && this.state === 'menu') { this.player.reset(this.world.playerSpawn); this.menuPose && this.menuPose(); }
     this.releaseUnused(prev);
     return true;
   }
   applyEnv() {
+    if (this.sfx && this.world.mapId) this.sfx.setAcoustics(this.world.mapId);
     const e = this.world.env; if (!this.sun || !e) return;
     this.sun.color.set(e.sun); this.sun.intensity = e.sunI; this.hemi.color.set(e.hemiSky); this.hemi.groundColor.set(e.hemiGround); this.hemi.intensity = e.hemiI; if (this.fill) { this.fill.intensity = e.fillI ?? 0.8; this.fill.color.set(e.fillC ?? 0xffe4c8); }
     this.scene.fog.color.copy(e.fogTint != null ? new THREE.Color(e.fogTint) : this.baseFog); this.scene.fog.density = e.fogD;
     this.scene.environmentIntensity = e.envI; this.scene.backgroundIntensity = e.bgI;
     if (this.vis) this.vis.light();
+    if (this.tod) this.tod.apply();
   }
   resetEarn() { this.earn = { kills: 0, hs: 0, waves: 0, streakXP: 0, streakCoins: 0, coins: 0, xp: 0, startXP: prog().xp }; }
   reward(coins, xp) { if (!this.earn) this.resetEarn(); if (this.mp && this.mp.active) xp *= 2; /* v1.7: multiplayer earns double XP (the 2X XP badge) */ this.earn.coins += coins; this.earn.xp += xp; addCoins(coins); const r = addXP(xp); if (r.up) this.rankUp(r.after.lv); }
@@ -552,7 +573,7 @@ class Game {
   setPlayerTint(tint) {
     if ((this.playerTint ?? null) === (tint ?? null)) return; this.playerTint = tint ?? null;
     const old = this.player.c, c = this.factory.create({ tint: tint ?? null, isPlayer: true }); this.scene.add(c.root);
-    c.setGun(old.gunId); old.dispose(this.scene); this.player.c = c;
+    c.eqMap = old.eqMap; c.setGun(old.gunId); old.dispose(this.scene); this.player.c = c;
   }
   bindUI() {
     this.ui.bindSettings(); this.ui.bindLoadout();
@@ -565,6 +586,13 @@ class Game {
   lock() { this.sfx.init(); if (MOBILE) return; try { const p = this.canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock(); } catch (e) {} }); } catch (e) {} }
   bindInput() {
     addEventListener('keydown', (e) => {
+      // v2.1 phone: P (or Up Up) opens it, Esc backs out / closes it; Esc pauses (P used to)
+      if (this.state === 'playing' && !this.mpPaused && !(this.mp && this.mp.chatOpen) && this.phone) {
+        if (e.code === 'KeyP' && !e.repeat) { e.preventDefault(); this.phone.toggle(); return; }
+        if (e.code === 'ArrowUp' && !e.repeat) { const n = performance.now(); if (n - (this.upT || 0) < 300) { this.upT = 0; this.input.keys = {}; this.phone.toggle(); return; } this.upT = n; }
+        if (e.code === 'Escape') { e.preventDefault(); if (this.phone.isOpen) { if (this.phone.app) this.phone.go(null); else this.phone.close(); } else this.pause(); return; }
+        if (this.phoneOpen) { e.preventDefault(); return; }
+      }
       if (this.state !== 'playing' || this.mpPaused || (this.mp && this.mp.chatOpen)) return;
       if (this.mp.active) {
         if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) this.mp.toggleBoard(true); return; }
@@ -574,7 +602,12 @@ class Game {
       if (e.code === 'Space') { this.input.jumpPressed = true; e.preventDefault(); }
       if (e.code === 'KeyR') this.input.reloadPressed = true;
       if ((e.code === 'KeyE' || e.code === 'KeyF') && !e.repeat) this.input.usePressed = true;
-      if (e.code === 'KeyH' && !e.repeat) { if (this.player.vehicle) this.sfx.horn(); else this.input.medkitPressed = true; }
+      if (e.code === 'KeyF' && !e.repeat) this.input.kickPressed = true;
+      if (e.code === 'KeyB' && !e.repeat) this.input.chargePressed = true;
+      if (e.code === 'KeyT' && !e.repeat) this.input.flashPressed = true;
+      if (e.code === 'KeyY' && !e.repeat) this.input.shieldPressed = true;
+      if (e.code === 'KeyU' && !e.repeat && this.squadRadial) this.squadRadial.show(); else if (!e.repeat && this.squadRadial) this.squadRadial.key(e.code);
+      if (e.code === 'KeyH' && !e.repeat) { if (this.player.vehicle) this.hornKey(); else this.input.medkitPressed = true; }
       if (e.code === 'KeyX' && !e.repeat) this.input.seatPressed = true;
       if (e.code === 'KeyG' && !e.repeat) this.input.grenadePressed = true;
       if (e.code === 'KeyZ' && !e.repeat) this.input.c4Pressed = true;
@@ -583,12 +616,11 @@ class Game {
       if (e.code === 'KeyV' && !e.repeat) this.shoulder *= -1;
       if (e.code === 'KeyQ' && !e.repeat) this.player.lastWeapon();
       const dm = /^(Digit|Numpad)([1-9])$/.exec(e.code); if (dm && !e.repeat && +dm[2] <= this.player.slots.length) this.player.switchTo(+dm[2] - 1);
-      if (e.code === 'KeyP') this.pause();
       if (e.ctrlKey && ['KeyW', 'KeyS', 'KeyD', 'KeyR'].includes(e.code)) e.preventDefault();
     });
-    addEventListener('keyup', (e) => { this.input.keys[e.code] = false; if (e.code === 'Tab' && this.mp && this.mp.active) this.mp.toggleBoard(false); });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyU' && this.squadRadial) this.squadRadial.release(); if (this.phoneOpen) return; this.input.keys[e.code] = false; if (e.code === 'Tab' && this.mp && this.mp.active) this.mp.toggleBoard(false); });
     this.canvas.addEventListener('mousedown', (e) => {
-      if (this.state !== 'playing' || this.mpPaused) return;
+      if (this.state !== 'playing' || this.mpPaused || this.phoneOpen) return;
       if (!document.pointerLockElement && !this.testMode) this.lock();
       if (e.button === 0) this.input.fire = true; if (e.button === 2) this.input.aim = true;
     });
@@ -601,11 +633,12 @@ class Game {
     }, { passive: true });
     addEventListener('mousemove', (e) => {
       if (this.state !== 'playing' || this.mpPaused || (!document.pointerLockElement && !this.testMode)) return;
+      if (this.squadRadial && this.squadRadial.open) { this.squadRadial.move(e.movementX, e.movementY); return; }
       this.look(e.movementX, e.movementY);
     });
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) this.hadLock = true;
-      else if (this.state === 'playing' && this.hadLock && !this.mp.chatOpen) this.pause();
+      else if (this.state === 'playing' && this.hadLock && !this.mp.chatOpen && !this.phoneOpen) this.pause();
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden && !this.mp.active) this.pause(); });
     addEventListener('blur', () => { this.input.keys = {}; this.input.fire = this.input.aim = false; });
@@ -639,7 +672,8 @@ class Game {
   }
   startGame() {
     this.armBoot(); // a map that crashes on start counts too
-    this.sfx.init(); this.setPlayerTint(this.opLook()); this.mpPaused = false; this.resetEarn();
+    if (this.phone) this.phone.close(true); if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); this.carCool = 0;
+    if (this.breach) this.breach.reset(); this.sfx.init(); this.setPlayerTint(this.opLook()); this.mpPaused = false; this.resetEarn();
     for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = [];
     this.vehicles.reset(); this.player.reset(this.world.playerSpawn); this.player.c.root.visible = true; this.pickups.clear(); this.pickups.placeSpots(this.world.medkitSpots); this.hud.weaponChanged(); this.hud.resetMatch();
     this.kills = 0; this.score = 0; this.wave = 0; this.waveKills = 0; this.waveTotal = 0; this.intermission = 0; this.gameOverT = -1; this.startT = this.time;
@@ -702,6 +736,7 @@ class Game {
   }
   pause() {
     if (this.state !== 'playing' || this.mpPaused) return;
+    if (this.phone && this.phoneOpen) this.phone.close(true);
     this.input.keys = {}; this.input.fire = this.input.aim = false; if (document.pointerLockElement) document.exitPointerLock();
     if (this.mp.active) { this.mpPaused = true; $('pauseinfo').textContent = 'MATCH IS STILL RUNNING · ROOM ' + this.mp.code; this.showScreen('pause'); return; }
     this.state = 'paused'; $('pauseinfo').textContent = `WAVE ${this.wave} · ${this.kills} KILLS · SCORE ${this.score}`; if (this.campaign.cur) $('pauseinfo').textContent = `${this.campaign.cur.name} · ${this.kills} KILLS`; $('quitlbl').textContent = 'QUIT TO MENU'; this.showScreen('pause');
@@ -712,11 +747,38 @@ class Game {
   }
   toMenu(keepRoom) {
     if (!keepRoom && this.mp.role && !this.mp.leaving) { this.mp.leave(); return; }
-    this.campaign.stop(); this.state = 'menu'; this.mpPaused = false; for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = []; this.pickups.clear();
+    this.campaign.stop(); if (this.phone) this.phone.close(true); if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); this.state = 'menu'; this.mpPaused = false; for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = []; this.pickups.clear();
     this.vehicles.reset(); this.setPlayerTint(this.opLook()); this.player.reset(this.world.playerSpawn); this.hud.weaponChanged(); this.menuPose();
     $('btnRestart').textContent = 'PLAY AGAIN'; $('btnMenu').textContent = 'MAIN MENU'; $('sumTable').innerHTML = '';
     if (!keepRoom) this.showScreen('menu'); if (document.pointerLockElement) document.exitPointerLock();
   }
+  // v2.1: horn; a second press within half a second switches the siren of a police car (looping sample)
+  hornKey() {
+    const v = this.player.vehicle, t = performance.now();
+    if (v && v.redM && v.redM.length && t - (this.hornT || 0) < 500) { if (v.sirenH) { v.sirenH.stop(); v.sirenH = null; } else v.sirenH = this.sfx.siren(null); this.hornT = 0; return; }
+    this.hornT = t; this.sfx.horn();
+  }
+  // ---- v2.1 phone actions ----
+  notifyMsg(from, text, quiet) { if (!this.phone) return; this.phone.byId.messages.push(from, text); if (!quiet) { this.hud.toast('NEW MESSAGE \u00b7 ' + from); } this.sfx.phone && this.sfx.phone('text'); }
+  startMission(id) { if (this.state === 'menu') { this.campaign.start(id); return; } this.campaign.stop(); this.campaign.start(id); }
+  // a car from the motor pool: the first free vehicle is repaired and parked at an open spot a short walk away
+  orderCar() {
+    const V = this.vehicles, p = this.player; if (!V || p.dead || (this.carCool || 0) > 0) return false;
+    const v = V.list.find(x => x.driver == null && x.passenger == null && x !== p.vehicle); if (!v) return false;
+    const B = this.world.boxes, nav = this.world.nav; let spot = null;
+    for (const r of [9, 12, 15, 19, 24]) for (let k = 0; k < 16 && !spot; k++) {
+      const a = p.yaw + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4, x = p.pos.x + -Math.sin(a) * r, z = p.pos.z + -Math.cos(a) * r, hw = v.hw + 0.5, hl = v.hl + 0.5; const yaw = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 2; // along the street axis
+      const c = nav.toCell(x, z); if (!nav.ok(c[0], c[1])) continue; const ax = Math.abs(Math.cos(yaw)), az = Math.abs(Math.sin(yaw)); const ex = hw * ax + hl * az, ez = hw * az + hl * ax; let hit = false;
+      for (const b of B) { if (b.owner === v || b.max.y < 0.35 || b.min.y > 1.8) continue; if (x + ex > b.min.x && x - ex < b.max.x && z + ez > b.min.z && z - ez < b.max.z) { hit = true; break; } }
+      if (!hit) spot = { x, z, yaw };
+    }
+    if (!spot) return false;
+    v.home = { x: spot.x, z: spot.z, yaw: spot.yaw }; v.reset(); this.carCool = 25; this.carMark = { x: spot.x, z: spot.z, t: 5 };
+    for (let i = 0; i < 6; i++) this.fx.puff(new THREE.Vector3(spot.x + (Math.random() - 0.5) * 3, 0.2, spot.z + (Math.random() - 0.5) * 3), 0xbdb6a8, 0.5, 1.2, 0.35, new THREE.Vector3((Math.random() - 0.5), 0.6, (Math.random() - 0.5)), 3);
+    this.sfx.phone && this.sfx.phone('car'); this.hud.toast('CAR DELIVERED'); return true;
+  }
+  // v2.2 hook: the real police helicopter plugs in as g.helicopter = { available, call() }
+  callHelicopter() { if (this.helicopter && this.helicopter.available) return this.helicopter.call(); return false; }
   alert(pos, r) { for (const e of this.enemies) if (!e.dead && e.pos.distanceTo(pos) < r) e.alert(); }
   spawnEnemy(at, forceLook) {
     const p = this.player.pos;
@@ -731,12 +793,15 @@ class Game {
   onEnemyKilled(e, head) {
     this.waveKills++;
     if (this.mp.active) { this.mp.onEnemyKilled(e, head); return; } // co-op host: credit whoever fired
+    if (this.killcam) this.killcam.noteKill(e, head, this.dmgSrc);
     if (this.campaign.cur) this.campaign.onKill(e);
     this.kills++; this.score += 100 + (head ? 50 : 0) + this.wave * 10;
     this.hud.kill(head, 100 + (head ? 50 : 0) + this.wave * 10, this.player.weapon);
     const r = Math.random(); if (this.forceDrop || r < 0.7) this.pickups.spawn(e.pos.clone(), !this.forceDrop && r < 0.1 ? 'medkit' : 'ammo');
   }
   onPlayerDeath() {
+    if (this.killcam) this.killcam.cancel();
+    if (this.phone && this.phoneOpen) this.phone.close(true);
     this.hud.resetStreak();
     if (this.mp.active) { this.mp.onLocalDeath(); return; }
     this.gameOverT = 3.2; if (this.campaign.cur && !this.campaign.done) this.campaign.finish(false);
@@ -744,6 +809,7 @@ class Game {
   // menu music: plays on the menu screens, fades out in a match
   onScreen(id) { this.sfx.music(!!id && !this.inMatch() && this.state !== 'loading'); }
   gameOver() {
+    if (this.phone && this.phoneOpen) this.phone.close(true);
     if (this.campaign.cur) { this.sfx.announce(this.campaign.win ? 'Mission complete.' : 'Mission failed.'); this.missionEnd(); return; }
     this.sfx.announce('Operation over.');
     this.state = 'gameover'; this.input.fire = this.input.aim = false;
@@ -757,6 +823,7 @@ class Game {
   }
   // campaign mission over: complete / failed screen (same after-action layout as survival)
   missionEnd() {
+    if (this.phone && this.phoneOpen) this.phone.close(true);
     const C = this.campaign, m = C.cur, r = C.result || { win: false, stars: 0, time: this.time - (C.t0 || 0) };
     this.state = 'gameover'; this.input.fire = this.input.aim = false; if (document.pointerLockElement) document.exitPointerLock();
     const p = this.player, acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0, secs = Math.round(r.time);
@@ -774,9 +841,10 @@ class Game {
     const inp = this.mpPaused || (this.mp.active && this.mp.chatOpen) ? { keys: {}, fire: false, aim: false } : this.input;
     this.vehicles.update(dt, inp);
     this.player.update(dt, inp);
-    this.bombs.update(dt, inp); this.destruct.update(dt);
+    this.bombs.update(dt, inp); this.breach.update(dt, inp); this.ops.update(dt, inp); this.destruct.update(dt);
     const mpClient = this.mp.active && !this.mp.isHost;
     if (!mpClient) for (const e of this.enemies) e.update(dt);
+    this.squad.update(dt); this.route.update(dt); if (this.carCool > 0) this.carCool -= dt;
     this.pickups.update(dt);
     if (this.mp.active) this.mp.update(dt);
     if (mpClient || (this.mp.active && this.mp.mode !== 'coop')) return;
@@ -799,6 +867,8 @@ class Game {
       }
     }
     if (this.gameOverT > 0) { this.gameOverT -= dt; if (this.gameOverT <= 0) this.gameOver(); }
+    if (this.killcam) this.killcam.record(dt);
+    if (this.sfx.ambientEvents && this.state === 'playing') this.sfx.ambientEvents(dt, { map: this.world.mapId, inMission: !!(this.campaign && this.campaign.cur), squad: !!(this.squad && this.squad.alive().length) });
   }
   // v1.5: blend the camera from where it was when climbing into / out of a vehicle
   updateCamera(dt) {
@@ -808,6 +878,8 @@ class Game {
   }
   updateCamera0(dt) {
     const p = this.player, cam = this.camera;
+    if (this.photo && this.photoMode && this.photoMode.active) { this.photoMode.applyCamera(dt); return; }
+    if (this.kcActive) { p.c.root.visible = true; return; } // v2.1 killcam owns the camera (Killcam.camera)
     if (this.state === 'menu') {
       // slow orbit around the operator; the view is shifted so he stands right of the menu buttons
       const t = Math.PI + 0.5 + Math.sin(this.time * 0.06) * 0.2; const c = p.pos.clone().add(new THREE.Vector3(0, 1.15, 0)); // v1.7: gentle sway so the police cordon stays behind him
@@ -853,7 +925,8 @@ class Game {
     cam.rotation.set(pitch, yaw, 0, 'YXZ');
     if (this.shake > 0) { const a = this.settings.shakeAmt * 2; cam.rotation.x += (Math.random() - 0.5) * this.shake * 0.004 * a; cam.rotation.y += (Math.random() - 0.5) * this.shake * 0.004 * a; this.shake = Math.max(0, this.shake - dt * 6); }
     const W = p.weapon, scoped = !!W.scope && !p.switching && p.reloading <= 0;
-    const S = this.settings, hip = S.fov, ads = THREE.MathUtils.lerp(hip, S.fpFov, this.aimT) - W.zoom * this.aimT * S.adsFov;
+    const S = this.settings, hip = S.fov; let ads = THREE.MathUtils.lerp(hip, S.fpFov, this.aimT) - W.zoom * this.aimT * S.adsFov;
+    if (W.zoomMul > 1 && !scoped) { const z = 1 + (W.zoomMul - 1) * this.aimT; ads = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(ads) / 2) / z)); } // v2.1 optics: real magnification
     const fov = scoped && this.aimT > 0.85 ? W.scopeFov / Math.max(0.5, S.adsFov) * 0.85 : ads + (p.sprint ? 6 : 0);
     if (scoped && this.aimT > 0.85) cam.fov = fov; // snap into the scope
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix();
@@ -883,15 +956,19 @@ class Game {
     if (on) { let last = performance.now(); this.hlI = setInterval(() => { const t = performance.now(); this.step(Math.min(0.05, (t - last) / 1000), false); last = t; }, 1000 / hz); }
   }
   step(dt, render = true) {
-    if (this.state === 'playing' || this.state === 'gameover') this.updateGame(dt);
+    const rdt = dt; dt = this.photo ? 0 : rdt * (this.timeScale === undefined ? 1 : this.timeScale); // v2.1: the phone slows the world, photo mode freezes it
+    if (this.phoneOpen) { this.input.keys = {}; this.input.fire = false; }
+    const kc = this.killcam; if (kc) { if (this.state === 'playing' && !this.photo) kc.update(rdt); if (this.kcActive) dt = kc.fxDt; }
+    if (this.state === 'playing' || this.state === 'gameover') { if (dt > 0 && !this.kcActive) this.updateGame(dt); }
     else if (this.state === 'menu') { this.time += dt; this.player.c.update(dt); }
-    this.updateCamera(dt);
+    this.updateCamera(this.photo ? rdt : dt);
+    if (this.phone) this.phone.update(rdt); if (this.tod && this.state === 'playing') this.tod.update(dt);
     if (this.menuSet) this.menuSet.update(dt);
     this.fx.update(dt); if (this.vis) this.vis.update();
     // keep the sun shadow frustum centred on the action
     const p = this.player.pos; const fol = (this.shadowExt || 62) < 60 ? 1 : 0.3, sn = fol === 1 ? 0.5 : 0; this.sun.target.position.set(sn ? Math.round(p.x * fol / sn) * sn : p.x * fol, 0, sn ? Math.round(p.z * fol / sn) * sn : p.z * fol); // tight (High / Ultra) shadow box follows the player, snapped to 0.5 m this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     this.sfx.listener(this.camera);
-    if (this.state === 'playing' || this.state === 'paused') this.hud.update(dt);
+    if (this.state === 'playing' || this.state === 'paused') this.hud.update(this.photo ? 0.0001 : rdt);
     if (this.dof) { // depth of field only behind the menus (not on phones: keep them fast)
       const on = this.state === 'menu' && !MOBILE; this.dof.enabled = on;
       if (on) { const u = this.dof.uniforms; u.aspect.value = innerWidth / innerHeight; u.px.value.set(1 / innerWidth, 1 / innerHeight); u.focus.value.set(innerWidth > innerHeight * 1.15 ? 0.67 : 0.5, 0.48); }

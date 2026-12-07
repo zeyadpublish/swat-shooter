@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolveCircle, groundHeight, raycastBoxes, raySphere, rayCapsule } from './physics.js';
 import { GAIT_SPEED, locoClip, dirIndexFromInput } from './character.js';
 import { WEAPONS, WEAPON_BY_ID, falloff } from './weapons.js';
+import { effective } from './attach.js';
 import { prog, save as saveProg, MEDKIT_MAX } from './prog.js';
 export const HEAL_TIME = 2, HEAL_AMOUNT = 60;
 
@@ -19,7 +20,7 @@ export class Player {
     this.pos = spawn.clone(); this.vel = new THREE.Vector3(); this.yaw = 0; this.pitch = -0.05; this.c.yaw = 0;
     this.health = 100; this.reloading = 0; this.cool = 0; this.bloom = 0;
     const ids = this.g.loadoutIds ? this.g.loadoutIds() : WEAPONS.map(w => w.id);
-    this.slots = ids.map(id => WEAPON_BY_ID[id]).map(w => ({ w, mag: w.mag, reserve: w.reserve })); this.wi = 0; this.lastWi = 1; this.switchT = 0; this.pendingWi = -1; this.triggerUp = true;
+    this.slots = ids.map(id => effective(WEAPON_BY_ID[id])).map(w => ({ w, mag: w.mag, reserve: w.reserve })); this.c.eqMap = Object.fromEntries(this.slots.map(s => [s.w.id, s.w.eq])); this.wi = 0; this.lastWi = 1; this.switchT = 0; this.pendingWi = -1; this.triggerUp = true;
     this.c.setGun(this.slots[0].w.id);
     this.crouch = false; this.crouchToggle = false; this.aiming = false; this.grounded = true; this.airTime = 0; this.jumpPhase = null; this.landTimer = 0;
     this.lastHurt = -99; this.dead = false; this.deadTime = 0; this.fireRecent = 0; this.turning = null; this.recoil = 0; this.moving = false; this.sprint = false;
@@ -41,6 +42,7 @@ export class Player {
   get switching() { return this.switchT > 0; }
   // weapon switch: lower the gun, swap the model at the bottom, raise it again
   switchTo(i) {
+    if (this.shield && this.slots[((i % this.slots.length) + this.slots.length) % this.slots.length].w.id !== 'pistol') { if (this.g.hud.toast) this.g.hud.toast('SHIELD UP · PISTOL ONLY'); return; }
     i = ((i % this.slots.length) + this.slots.length) % this.slots.length;
     if (this.dead || (i === this.wi && !this.switching) || i === this.pendingWi) return;
     this.reloading = 0; this.c.mag.visible = true; this.pendingWi = i; this.switchT = 0.5; this.g.sfx.switchWeapon();
@@ -78,9 +80,9 @@ export class Player {
     const as = g.settings.autoSprint || 'tap';
     this.wHeld = k.KeyW && !k.KeyS ? (this.wHeld || 0) + dt : 0;
     const autoRun = as === 'auto' && ((j && j.active && -j.y > 0.93) || this.wHeld > 1.2);
-    this.sprint = !!(k.ShiftLeft || k.ShiftRight || inp.sprintToggle || (as !== 'off' && inp.sprintLock) || autoRun) && this.moving && !slow && !this.aiming && !this.crouch && !inp.fire;
+    this.sprint = !this.shield && !!(k.ShiftLeft || k.ShiftRight || inp.sprintToggle || (as !== 'off' && inp.sprintLock) || autoRun) && this.moving && !slow && !this.aiming && !this.crouch && !inp.fire;
     gait = this.crouch ? 'crouch' : (this.aiming || slow) ? 'walk' : this.sprint ? 'sprint' : 'run';
-    const speed = GAIT_SPEED[gait] * (gait === 'crouch' ? 0.85 : 1) * (0.9 + 0.1 * (this.weapon.mob ?? 1));
+    const speed = GAIT_SPEED[gait] * (gait === 'crouch' ? 0.85 : 1) * (0.9 + 0.1 * (this.weapon.mob ?? 1)) * (this.shield ? 0.72 : 1);
     // ---- horizontal movement
     const wish = new THREE.Vector3();
     if (this.moving) wish.addScaledVector(fwdVec(this.yaw), f).addScaledVector(rightVec(this.yaw), s).normalize().multiplyScalar(speed);
@@ -250,7 +252,7 @@ export class Player {
     const B = this.vehicle ? g.world.boxes.filter(b => b.owner !== this.vehicle) : g.world.boxes; // passenger fires through his own window
     const wh = raycastBoxes(B, o, dir, 300);
     let best = wh ? wh.t : 300, hitEnemy = null, part = null;
-    const targets = g.mp && g.mp.active ? g.mp.targets() : g.enemies;
+    const targets = g.mp && g.mp.active ? g.mp.targets() : g.hostages && g.hostages.length ? g.enemies.concat(g.hostages) : g.enemies;
     for (const e of targets) {
       if (e.dead) continue;
       if (e.pos.distanceToSquared(o) > (best + 2) * (best + 2)) continue;
@@ -310,7 +312,7 @@ export class Player {
     g.fx.muzzleFlash(this.c.muzzle, firstMd, true, W.flash);
     if (W.pump) { this.pumpT = 0.45; setTimeout(() => g.fx.shell(this.c), 380); } else g.fx.shell(this.c);
     g.sfx.gunshot(null, 1, W.sound); g.haptic(W.pellets > 1 || W.scope ? 30 : 9, 'fire');
-    g.alert(this.pos, W.sound === 'pistol' ? 32 : 45);
+    g.alert(this.pos, W.suppressed ? 9 : W.sound === 'pistol' ? 32 : 45); if (!W.suppressed && g.hud.noisePing) g.hud.noisePing();
     if (g.mp && g.mp.active) { // multiplayer: the host decides what the bullets did
       for (const [, h] of hits) { this.hits++; if (h.head) this.headshots++; }
       if (hits.size) g.haptic(18, 'hit');
@@ -319,12 +321,16 @@ export class Player {
     for (const [e, h] of hits) {
       this.hits++; if (h.head) this.headshots++;
       g.hud.damageNumber(h.point, h.dmg, h.head);
-      e.damage(h.dmg, h.dir, h.head);
+      g.dmgSrc = this; e.damage(h.dmg, h.dir, h.head); g.dmgSrc = null;
       g.hud.hitmarker(h.head, e.dead); g.sfx.hit(h.head, e.dead); g.haptic(e.dead ? [30, 40, 50] : 18, 'hit'); anyHit = true;
     }
   }
-  damage(amount, fromPos) {
+  damage(amount, fromPos, kind) {
     if (this.dead) return;
+    if (this.shield && kind === 'bullet' && this.g.breach && this.g.breach.blocks(fromPos)) { // v2.1 riot shield: frontal bullets stop dead
+      const g = this.g, fw = fwdVec(this.yaw), sp = this.pos.clone().addScaledVector(fw, 0.7).setY(this.pos.y + 1.2); g.breach.stats.blocked++;
+      g.sfx.impact(sp, 'metal'); g.fx.impact && g.fx.impact(sp, fw.clone().negate().multiplyScalar(-1), 'metal'); g.haptic && g.haptic(12); return;
+    }
     this.health -= amount; this.lastHurt = this.g.time; this.g.sfx.hurt();
     this.g.hud.damageFrom(fromPos); this.g.haptic(45, 'dmg');
     if (this.health <= 0) {
