@@ -64,14 +64,14 @@ export class Visuals {
   constructor(g) { this.g = g; this.group = new THREE.Group(); this.group.name = 'visuals'; g.scene.add(this.group); this.sheets = {}; this.sunMesh = null; this.glassDone = new Set(); this.mapId = null; }
   get on() { return isHiTier(this.g.tier); }
   get ultra() { return this.g.tier === 'ultra'; }
-  grade() { return GRADE[this.g.world.mapId] || GRADE.city; }
+  grade() { return GRADE[this.g.world.geo || this.g.world.mapId] || GRADE.city; }
   // uniforms for the grade pass (setupPost creates the pass, map changes update it)
   gradePass(pass) { const G = this.grade(), u = pass.uniforms; u.tS.value.set(...G.s); u.tH.value.set(...G.h); u.sat.value = G.sat; u.con.value = G.con; u.vig.value = this.ultra ? G.vig : G.vig * 0.7; u.aspect.value = innerWidth / innerHeight; }
   // called after world.build() / applyEnv() (map load, preset change)
   onMap() {
     const g = this.g, w = g.world; this.clearDecals(); this.group.visible = this.on; if (g.gradePass) this.gradePass(g.gradePass);
     if (!this.on) { if (this.sunMesh) this.sunMesh.visible = false; return; }
-    this.glass(); this.sun(); this.decals(w.mapId);
+    this.glass(); this.sun(); this.decals(w.geo || w.mapId);
   }
   light() { // stronger key light + a bit more contrast against the sky fill on ULTRA (called at the end of Game.applyEnv)
     const g = this.g; if (!g.sun || !this.on) return; const u = this.ultra; g.sun.intensity *= u ? 1.22 : 1.1; g.hemi.intensity *= u ? 0.8 : 0.9;
@@ -93,6 +93,7 @@ export class Visuals {
     this.sunMesh.visible = true;
   }
   update() {
+    if (this.sunMesh && this.g.night && this.g.night.on) { this.sunMesh.material.opacity = 0; return; } // v2.2: no sun glare under the moon
     if (!this.sunMesh || !this.sunMesh.visible) return; const g = this.g, c = g.camera, d = g.sunOffset.clone().normalize();
     this.sunMesh.position.copy(c.position).addScaledVector(d, 450); this.sunMesh.quaternion.copy(c.quaternion); this.sunMesh.scale.setScalar(150 * (c.fov / 90));
     const f = THREE.MathUtils.smoothstep(c.getWorldDirection(this._v || (this._v = new THREE.Vector3())).dot(d), 0.82, 0.97); // glare only when actually looking toward the sun

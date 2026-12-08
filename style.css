@@ -1288,7 +1288,7 @@ body.front .screen.v17 { padding-top: 0 !important; }
 #menu.v17 .opplate .opname { font-size: 15px; color: #cfd2d4; margin-top: 8px; } #menu.v17 .opplate .opname b { color: #fff; }
 /* ---- MAP SELECT ---- */
 #maps.v17 { background: rgba(8,9,11,.6); }
-#maps.v17 .mapcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 34px 0 20px; }
+#maps.v17 .mapcards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 26px 34px 0 20px; }
 #maps.v17 .mapcard { display: flex; flex-direction: column; padding: 6px; height: 404px; background: rgba(20,22,24,.88); border: 1.5px solid rgba(255,255,255,.22); text-align: left; position: relative; }
 #maps.v17 .mapcard.sel { border: 2px solid #ffd21a; box-shadow: 0 0 18px rgba(255,210,30,.45); }
 #maps.v17 .mimg { position: relative; height: 240px; overflow: hidden; } #maps.v17 .mimg img { width: 100%; height: 100%; object-fit: cover; display: block; position: static; }
@@ -1452,7 +1452,7 @@ body.mobile.driving #vehbox .vs { display: none; } /* speed moved to the bottom 
 body.editing.editcar #drivepad { display: block; position: absolute; inset: 0; pointer-events: none; }
 body.editing.editcar #drivepad #tHorn, body.editing.editcar #drivepad #tCam { display: none; }
 body.editing.editcar #carSpd:empty::before { content: '36'; font: 700 15px var(--font); } body.editing.editcar #carSpd:empty::after { content: ''; width: 220px; height: 5px; background: repeating-linear-gradient(90deg, #f2cf3d 0 15px, transparent 15px 18px); }
-body.editing.editcar #joybase, body.editing.editcar #tSprint, body.editing.editcar #tMed, body.editing.editcar #tUse, body.editing.editcar #tAim, body.editing.editcar #tReload, body.editing.editcar #tFire, body.editing.editcar #tCrouch, body.editing.editcar #tNade, body.editing.editcar #tC4, body.editing.editcar #tAct, body.editing.editcar #tFlash, body.editing.editcar #tCharge, body.editing.editcar #tKick, body.editing.editcar #tSquad, body.editing.editcar #tShield, body.editing.editcar #tFireL { visibility: hidden; }
+body.editing.editcar #joybase, body.editing.editcar #tSprint, body.editing.editcar #tMed, body.editing.editcar #tUse, body.editing.editcar #tAim, body.editing.editcar #tReload, body.editing.editcar #tFire, body.editing.editcar #tCrouch, body.editing.editcar #tNade, body.editing.editcar #tC4, body.editing.editcar #tAct, body.editing.editcar #tFlash, body.editing.editcar #tCharge, body.editing.editcar #tKick, body.editing.editcar #tSquad, body.editing.editcar #tLight, body.editing.editcar #tNvg, body.editing.editcar #tShield, body.editing.editcar #tFireL { visibility: hidden; }
 #drivepad .dv.sel, .bombbtn.sel, #tSeat.sel { outline: 2px dashed #f2cf3d; outline-offset: 4px; }
 /* bombs + seat */
 .bombbtn, #tSeat { display: none; flex-direction: column; align-items: center; justify-content: center; }

@@ -89,7 +89,7 @@ export class Meta {
   brief(id) {
     const m = MISSION_BY_ID[id], i = MISSIONS.indexOf(m), st = camp()[m.id] || 0, mp = MAP_BY_ID[m.map]; this.brSel = id;
     $('brImg').src = this.mapImg(m.map); $('brMap').textContent = mp.name; $('brNum').textContent = `MISSION ${String(i + 1).padStart(2, '0')} · THREAT LEVEL ${m.lvl}`;
-    $('brName').textContent = m.name; $('brText').textContent = m.brief;
+    $('brName').textContent = m.name; $('brText').textContent = m.brief + (m.weather ? ' Forecast: ' + ({ overcast: 'overcast skies', rain: 'heavy rain and lightning', fog: 'thick fog', sand: 'a sandstorm' }[m.weather] || m.weather) + '.' : '');
     $('brObj').innerHTML = m.obj.map(o => `<li>${objText(o)}</li>`).join('');
     const par = `${(m.par / 60) | 0}:${String(m.par % 60).padStart(2, '0')}`;
     $('brStars').innerHTML = [['Complete the mission', st >= 1], [`Finish within ${par}`, st >= 2], ['Finish with 50+ health', st >= 3]].map(([t, on]) => `<div class="${on ? 'on' : ''}"><i>★</i>${t}</div>`).join('');

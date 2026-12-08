@@ -51,7 +51,7 @@ export class Enemy {
       this.percT = 0.2;
       const fw = fwdVec(this.c.yaw); const dirP = toP.clone().setY(0).normalize();
       const inFov = fw.dot(dirP) > -0.1 || dist < 7 || this.alerted;
-      this.canSee = !p.dead && dist < 55 && inFov && lineOfSight(p.vehicle ? g.world.boxes.filter(b => b.owner !== p.vehicle) : g.world.boxes, this.head(), p.chest());
+      this.canSee = !p.dead && dist < 55 * (g.wxSight || 1) * (p.heliSeat ? 0.55 : 1) && inFov && lineOfSight(p.vehicle ? g.world.boxes.filter(b => b.owner !== p.vehicle) : g.world.boxes, this.head(), p.chest());
       if (this.canSee) { if (!this.alerted) this.alerted = true; if (g.time - this.lastSeen > 2) this.react = Math.max(0.35, 0.95 - this.wave * 0.06) + Math.random() * 0.3; this.lastSeen = g.time; }
     }
     let speed = 0, anim = 'idle', animTS = 1;

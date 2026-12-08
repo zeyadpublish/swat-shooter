@@ -184,7 +184,7 @@ export class Phone {
   paintWall() {
     const g = this.g, host = this.q('.ph-wall'); this.wallFor = g.world.mapId; host.innerHTML = '';
     const c = document.createElement('canvas'); c.width = 360; c.height = 720; host.appendChild(c); const x = c.getContext('2d');
-    const id = g.world.mapId || 'city';
+    const id = g.world.geo || g.world.mapId || 'city'; const nightWall = g.world.mapId === 'night';
     const pal = id === 'desert' ? ['#2b1a2e', '#a34a3a', '#f0a45a', '#d9a066'] : id === 'base' ? ['#0e1a22', '#2c4a58', '#8fb2b8', '#3c4a3e'] : ['#0b1424', '#27405f', '#d98a52', '#1b2431'];
     const sky = x.createLinearGradient(0, 0, 0, 720); sky.addColorStop(0, pal[0]); sky.addColorStop(.55, pal[1]); sky.addColorStop(.82, pal[2]); sky.addColorStop(1, pal[2]); x.fillStyle = sky; x.fillRect(0, 0, 360, 720);
     x.fillStyle = 'rgba(255,230,190,.9)'; x.beginPath(); x.arc(250, 470, 34, 0, 7); x.fill(); x.fillStyle = 'rgba(255,220,170,.18)'; x.beginPath(); x.arc(250, 470, 90, 0, 7); x.fill();

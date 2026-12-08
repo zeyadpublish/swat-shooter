@@ -2,6 +2,10 @@
 
 Almost everything below is **CC0 (public domain), MIT or SIL OFL**. The one exception is the v2.0 vehicle pack, which is **CC BY 4.0 and requires the credit line given below**. Nothing from Sketchfab or any site that needs a login is used.
 
+
+## v2.2 additions
+All v2.2 visuals are generated in code in this repository, so there is nothing new to license: night sky / moon / stars / windows / streetlights (`js/night.js`), rain, fog and sandstorm (`js/weather.js`), the police and enemy helicopter models and flight (`js/heli-model.js`, `js/heli.js`), and the base hangars, tower, runway, jets and tanks (`js/base22.js`). Rain, thunder, wind and rotor sounds are synthesised in `js/audio.js`. The install button (`js/install.js`) was added by New Bot. All earlier credits below are unchanged.
+
 ## v2.0 additions
 | What | Source | Licence | Use |
 |---|---|---|---|

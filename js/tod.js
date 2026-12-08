@@ -6,8 +6,8 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const _c = new THREE.Color(), _c2 = new THREE.Color();
 export const WEATHERS = [
   { id: 'clear', name: 'Clear', ready: true },
-  { id: 'overcast', name: 'Overcast', ready: false }, { id: 'rain', name: 'Rain', ready: false },
-  { id: 'fog', name: 'Fog', ready: false }, { id: 'sand', name: 'Sandstorm', ready: false },
+  { id: 'overcast', name: 'Overcast', ready: true }, { id: 'rain', name: 'Rain', ready: true },
+  { id: 'fog', name: 'Fog', ready: true }, { id: 'sand', name: 'Sandstorm', ready: true },
 ];
 export class TimeOfDay {
   constructor(g) { this.g = g; this.hour = 15; this.custom = false; this.flow = false; this.weather = 'clear'; this.base = null; }
@@ -15,7 +15,7 @@ export class TimeOfDay {
   label() { const h = this.hour; return h < 4.5 || h >= 21 ? 'Night' : h < 7 ? 'Dawn' : h < 11 ? 'Morning' : h < 16 ? 'Day' : h < 18.5 ? 'Afternoon' : 'Dusk'; }
   set(h) { this.hour = ((h % 24) + 24) % 24; this.custom = true; this.g.applyEnv(); }
   reset() { this.custom = false; this.hour = 15; this.g.applyEnv(); }
-  setWeather(id) { const w = WEATHERS.find(x => x.id === id); if (!w || !w.ready) return false; this.weather = id; this.g.applyEnv(); return true; } // v2.2 fills the non-clear ones in
+  setWeather(id) { const w = id === 'auto' || WEATHERS.find(x => x.id === id); if (!w || w.ready === false) return false; return this.g.weather ? this.g.weather.setPref(id) : false; } // v2.2: the weather system owns the choice (settings.weather)
   weatherMods() { return { light: 1, fog: 1, tint: null }; }
   update(dt) { if (this.flow && this.g.state === 'playing' && !this.g.phoneOpen) { this.hour = (this.hour + dt / 60) % 24; this.custom = true; this.acc = (this.acc || 0) + dt; if (this.acc > 2) { this.acc = 0; this.g.applyEnv(); } } }
   // called at the end of Game.applyEnv (scene lights already hold the map's values)

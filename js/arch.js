@@ -117,6 +117,7 @@ export class Arch {
       const w = o.u1 - o.u0, h = o.y1 - o.y0, A = o.arch, sp = A ? o.y1 - w / 2 : o.y1;
       if (o.k === 'win' || o.k === 'store') {
         const isStore = o.k === 'store', ft = isStore ? 0.07 : 0.05;
+        if (!open && this.W.winSites && !isStore && !A) { const uc = (o.u0 + o.u1) / 2; this.W.winSites.push([F.sx + F.dx * uc + F.nx * -0.15, (o.y0 + o.y1) / 2, F.sz + F.dz * uc + F.nz * -0.15, F.nx, F.nz, w - 0.14, h - 0.14]); } // v2.2: night window cards
         if (q === 0) { if (!open) this.fb(bag, F, o.u0, o.u1, o.y0, sp, -0.15, -0.13, 0x1b2630, false, G); continue; }
         // pane (not in enterable shells: those have blown-out frames)
         if (!open) this.fb(bag, F, o.u0 + 0.02, o.u1 - 0.02, o.y0 + 0.02, sp, -0.2, -0.18, 0x1b2630, false, G);

@@ -320,6 +320,7 @@ export class World {
   }
   // generic prop from a kit: select nodes, recentre on footprint, instance + collider
   prop(file, filter, x, z, rot = 0, { y = 0, collide = true, kind = 'metal', shadow = true, pad = 0, scale = 1, lod = false } = {}) {
+    if (/^street_lamp/.test(file) && this.lampSites) this.lampSites.push([x, z, rot]);
     const kn = lod && this.kits[file + '@lo'] ? file + '@lo' : file; // v2.0: far parked cars use the lite LOD kit
     const kit = this.kits[kn]; this.propCache = this.propCache || {};
     const key = kn + '|' + filter;
@@ -352,10 +353,10 @@ export class World {
     this.boxes = []; this.meshes = []; this.buildings = []; this.doorSites = []; this.breakables = []; this.floorRects = []; this.carN = 0; this.inst = new Map();
   }
   build(opts = {}) {
-    this.lite = !!opts.lite; this.lowShadow = !!opts.lowShadow; this.floorCap = this.lowShadow ? 1 : (opts.floorCap || 99); /* v1.8.1: phones on HIGH / ULTRA model 2 / 3 floors, the rest is the textured shell */ const map = opts.map || 'city';
-    this.clear(); this.mapId = map; this.dress = new Dress(this); this.arch = new Arch(this);
+    this.lite = !!opts.lite; this.lowShadow = !!opts.lowShadow; this.floorCap = this.lowShadow ? 1 : (opts.floorCap || 99); /* v1.8.1: phones on HIGH / ULTRA model 2 / 3 floors, the rest is the textured shell */ const map = opts.map || 'city'; this.geo = map === 'night' ? 'city' : map;
+    this.clear(); this.mapId = map; this.lampSites = []; this.winSites = []; this.dress = new Dress(this); this.arch = new Arch(this);
     this.env = { sun: 0xfff0dc, sunI: 3.2, fogD: 0.0065, fogTint: null, hemiSky: 0xc4d4e8, hemiGround: 0x74665a, hemiI: 0.55, envI: 0.85, bgI: 0.9, exposure: null, minimap: { bg: '#2b3036', roads: true, hi: '#8b9097', lo: '#626870' } };
-    if (map === 'desert') buildDesert(this); else if (map === 'base') buildBase(this); else this.buildCity();
+    if (this.geo === 'desert') buildDesert(this); else if (this.geo === 'base') buildBase(this); else this.buildCity();
     this.finalizeInstances(); this.mergeStatic();
     this.nav = new NavGrid(this.boxes, ARENA, 1, 0.55);
     // never spawn anything inside a collider

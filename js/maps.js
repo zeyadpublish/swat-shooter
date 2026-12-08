@@ -7,11 +7,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Box } from './physics.js';
 import { enterable } from './buildings.js';
 import { Dress } from './dress.js';
+import { upgradeBase } from './base22.js';
 
 export const MAPS = [
   { id: 'city', name: 'URBAN SIEGE', place: 'Downtown crossroads', desc: 'Four city blocks, a parking lot, a container yard and three enterable buildings.' },
+  { id: 'night', geo: 'city', name: 'NIGHT CITY', place: 'Downtown after dark', desc: 'The same blocks with the power half out: streetlights, lit windows, a moon, night vision and weapon lights.' },
   { id: 'desert', name: 'DESERT TOWN', place: 'Mud-brick market town', desc: 'Sand streets, flat-roof houses, a covered market, palms and burnt-out cars.' },
-  { id: 'base', name: 'MILITARY BASE', place: 'Forward operating base', desc: 'Hangars, barracks, watchtowers, a container yard, a helipad and a motor pool.' },
+  { id: 'base', name: 'MILITARY BASE', place: 'Forward operating base', desc: 'Ribbed hangars, a control tower and runway, parked jets and tanks, barracks, watchtowers, a helipad and a motor pool.' },
 ];
 export const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 const V = (x, z, y = 0) => new THREE.Vector3(x, y, z);
@@ -274,7 +276,6 @@ export function buildBase(W) {
   // ---- motor pool (east): parked armoured vehicles (props) + fuel tanks
   W.prop('suv_olive', '.', 40, 8, Math.PI, { kind: 'metal' }); W.prop('pickup_olive', '.', 36.5, 10, Math.PI + 0.1, { kind: 'metal' });
   if (!lite) W.prop('suv_burnt', '.', -25, -34, Math.PI / 2, { kind: 'metal' }); // inside the west hangar
-  W.prop('suv_olive', '.', 25, -33, -Math.PI / 2 + 0.2, { kind: 'metal' });
   W.prop('mil_mrap', '.', 45, 13, Math.PI - 0.15, { kind: 'metal' }); W.prop('mil_truck', '.', 40, 20, Math.PI + 0.1, { kind: 'metal' }); // v2.0: MRAP + cargo truck in the motor pool
   for (const [x, z] of [[-4, -38], [4, -38]]) { const g = new THREE.CylinderGeometry(1.5, 1.5, 6, 18); g.rotateZ(Math.PI / 2); g.translate(x, 1.7, z); const tm = new THREE.Mesh(g, W.pbr('rusty_metal_02', { color: 0xd8d4c8 }).clone()); tm.castShadow = tm.receiveShadow = true; W.group.add(tm); collider(W, x - 3, 0, z - 1.5, x + 3, 3.2, z + 1.5, 'metal');
     W.addBrk({ cls: 'tank', explosive: true, meshes: [tm], box: W.boxes[W.boxes.length - 1], x, y: 0, z, rot: 0, hw: 3, hd: 1.5, h: 3.2, kind: 'metal' }); } // v1.8: fuel tanks explode
@@ -289,8 +290,9 @@ export function buildBase(W) {
   // radio mast + distant hills / buildings for the skyline
   { const g = new THREE.CylinderGeometry(0.08, 0.3, 26, 4); g.translate(30, 13, -50); M.add(steel, g); }
   if (!lite) for (const [x, z, w, h] of [[-70, -30, 30, 8], [70, 20, 26, 10], [-20, 72, 40, 7], [40, -72, 30, 9]]) { const g = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(w, h, w * 0.6); g.translate(x, 0, z); M.add(W.pbr('dry_ground_01', { color: 0xa89470 }), g, false); }
-  palms(W, lite ? [] : [[-8, 22, 0.4, 0.9], [8, 22, 2.2, 0.95]]);
+  palms(W, lite || W.lowShadow ? [] : [[-8, 22, 0.4, 0.9], [8, 22, 2.2, 0.95]]); // v2.2: no palms on the LOW tier (budget for the new hangars/tower/jets)
   D.base(); // v1.9 base furniture
+  upgradeBase(W, { M, flat, canvasTex, collider, mats: { olive, steel, conc, wood, sand, roofM } }); // v2.2: ribbed hangars, doors, interiors, tower, runway, jets, tanks
   M.flush();
   Object.assign(W.env, { sun: 0xfff2e0, sunI: 3.3, fogD: 0.0085, fogTint: 0xc6c4b8, hemiSky: 0xc8d4dc, hemiGround: 0x7a6e5c, hemiI: 0.55, envI: 0.85, bgI: 0.9, minimap: { bg: '#5a5444', roads: false, hi: '#9a9a8a', lo: '#7a7462' } });
   W.playerSpawn = V(0, 6);

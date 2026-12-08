@@ -142,7 +142,8 @@ function contactsApp(g, ph) {
   let root, call = null, timers = [];
   const CT = [
     { id: 'backup', name: 'Backup (Delta 2-1)', role: 'SWAT squad \u00b7 2 operators', col: '#3a7bd5', say: 'Delta 2-1, copy. Two operators inbound, hold tight.', cool: () => g.squad ? g.squad.cool : 0, can: () => g.squad && g.squad.alive().length < 3 ? '' : 'SQUAD AT FULL STRENGTH', act: () => g.squad.callBackup(2) },
-    { id: 'heli', name: 'Air Support (Overwatch)', role: 'Police helicopter', col: '#7a5fd0', say: 'Overwatch here. The bird is grounded for maintenance. Try again later.', cool: () => 0, can: () => g.helicopter && g.helicopter.available ? '' : 'GROUNDED \u00b7 CHECK BACK LATER', act: () => g.callHelicopter() },
+    { id: 'heli', name: 'Air Support (Overwatch)', role: 'Police helicopter \u00b7 fire support', col: '#7a5fd0', say: 'Overwatch, rolling in. Door gun is hot, I will orbit your position.', cool: () => g.helicopter ? g.helicopter.cool : 0, can: () => g.helicopter ? g.helicopter.why() : 'UNAVAILABLE', act: () => g.helicopter.call(false) },
+    { id: 'heli2', name: 'Overwatch (Gunner Seat)', role: 'Pick-up \u00b7 you man the door gun', col: '#5a4fb0', say: 'Overwatch. Lowering the rope when I am over you. Strap in.', cool: () => g.helicopter ? g.helicopter.cool : 0, can: () => g.helicopter ? g.helicopter.why() : 'UNAVAILABLE', act: () => g.helicopter.call(true) },
     { id: 'car', name: 'Motor Pool (Dispatch)', role: 'Vehicle delivery', col: '#2e9a6b', say: 'Motor pool. A car is on its way to your position.', cool: () => g.carCool || 0, can: () => (g.vehicles && g.vehicles.list.length) ? '' : 'NO VEHICLES ON THIS MAP', act: () => g.orderCar() },
   ];
   const initials = (n) => n.split(/[\s(]+/).filter(w => /^[A-Za-z]/.test(w)).map(w => w[0]).join('').slice(0, 2).toUpperCase();
@@ -150,13 +151,13 @@ function contactsApp(g, ph) {
     root.querySelectorAll('.row').forEach(r => r.onclick = () => dial(CT.find(c => c.id === r.dataset.id))); };
   const dial = (c) => {
     const cd = c.cool(); if (cd > 0) { ph.toast('Not available yet \u00b7 ' + Math.ceil(cd) + ' s'); return; }
-    const why = c.can(); const heliStub = c.id === 'heli';
+    const why = c.can(); const heliStub = false;
     const d = el(`<div class="call"><div class="av" style="background:${c.col}">${initials(c.name)}</div><b>${c.name}</b><small class="st">CALLING\u2026</small><p></p><button class="hang" aria-label="Hang up"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg></button></div>`);
     ph.appV.appendChild(d); call = d; g.sfx.phone && g.sfx.phone('ring');
     const end = () => { timers.forEach(clearTimeout); timers = []; d.remove(); call = null; g.sfx.phone && g.sfx.phone('hang'); list(); };
     d.querySelector('.hang').onclick = end;
     timers.push(setTimeout(() => { d.querySelector('.st').textContent = 'CONNECTED'; const p = d.querySelector('p'); p.textContent = why && !heliStub ? 'Negative. ' + why.toLowerCase() + '.' : c.say; g.sfx.announce && g.sfx.announce(why && !heliStub ? 'Negative.' : c.say); g.sfx.phone && g.sfx.phone('pick'); }, 1700));
-    timers.push(setTimeout(() => { let ok = false; if (!why || heliStub) { ok = c.act(); } end(); if (heliStub) ph.toast('Helicopter unavailable'); else if (ok === false) ph.toast(why || 'Unavailable'); else { ph.toast(c.id === 'backup' ? 'Backup is on the way' : 'Car delivered nearby'); ph.close(); } }, why && !heliStub ? 3400 : 3900));
+    timers.push(setTimeout(() => { let ok = false; if (!why || heliStub) { ok = c.act(); } end(); if (ok === false) ph.toast(why || 'Unavailable'); else { ph.toast(c.id === 'backup' ? 'Backup is on the way' : c.id === 'heli' ? 'Overwatch is inbound' : c.id === 'heli2' ? 'Overwatch inbound: stand clear for the rope' : 'Car delivered nearby'); ph.close(); } }, why && !heliStub ? 3400 : 3900));
   };
   return { id: 'contacts', name: 'Contacts', icon: ICON.contacts, tint: 'linear-gradient(160deg,#3d83d8,#25508f)', noTilt: false,
     mount(r) { root = r; list(); this.t = 0; }, unmount() { timers.forEach(clearTimeout); timers = []; if (call) call.remove(); call = null; },
@@ -256,13 +257,13 @@ function timeApp(g, ph) {
     root.innerHTML = `<div class="tod-sky"><canvas width="520" height="140"></canvas></div><div class="row"><div class="g"><small>TIME OF DAY</small><b style="font-size:1.5em;font-family:var(--disp);letter-spacing:.08em"><span id="todT">${T.clockText()}</span> \u00b7 <span id="todL">${T.label().toUpperCase()}</span></b><input type="range" id="todS" min="0" max="23.5" step="0.25" value="${T.hour}"></div></div>
       <div class="chips">${[['Dawn', 6.3], ['Noon', 12], ['Afternoon', 15], ['Dusk', 18.4], ['Night', 23]].map(([n, h]) => `<button class="chip" data-h="${h}">${n}</button>`).join('')}</div>
       <div class="row"><div class="g"><b>Live clock</b><small>Time passes while you play (1 s = 1 min)</small></div><button class="tgl ${T.flow ? 'on' : ''}" id="todF" aria-label="Live clock"></button></div>
-      <div class="sec">WEATHER</div><div class="chips">${WEATHERS.map(w => `<button class="chip ${T.weather === w.id ? 'on' : ''} ${w.ready ? '' : 'off'}" data-w="${w.id}">${w.name}${w.ready ? '' : '<small>SOON</small>'}</button>`).join('')}</div>
+      <div class="sec">WEATHER</div><div class="chips">${[{ id: 'auto', name: 'Auto' }, ...WEATHERS].map(w => `<button class="chip ${(g.settings.weather || 'auto') === w.id ? 'on' : ''}" data-w="${w.id}">${w.name}</button>`).join('')}</div>
       <button class="pill ghost" style="width:100%;padding:.7em" data-r>RESET TO MAP DEFAULT</button>`;
     cv = root.querySelector('canvas'); const s = root.querySelector('#todS'); rv(s); sky();
     const apply = (h) => { T.set(h); s.value = h; rv(s); root.querySelector('#todT').textContent = T.clockText(); root.querySelector('#todL').textContent = T.label().toUpperCase(); sky(); };
     s.oninput = () => apply(+s.value); root.querySelectorAll('[data-h]').forEach(b => b.onclick = () => apply(+b.dataset.h));
     root.querySelector('#todF').onclick = (e) => { T.flow = !T.flow; e.target.classList.toggle('on', T.flow); };
-    root.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { if (!T.setWeather(b.dataset.w)) { ph.toast('Weather arrives in the next update'); return; } draw(); });
+    root.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { if (!T.setWeather(b.dataset.w)) return; ph.toast(b.dataset.w === 'auto' ? 'Weather: mission default' : 'Weather: ' + b.textContent); draw(); });
     root.querySelector('[data-r]').onclick = () => { T.reset(); draw(); }; };
   return { id: 'time', name: 'Weather', title: 'Time & Weather', icon: ICON.time, tint: 'linear-gradient(160deg,#4d8fd1,#2a4f86)', mount(r) { root = r; draw(); } };
 }

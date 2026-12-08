@@ -49,7 +49,7 @@ export class Sfx {
   wetSend(src, o, pos, amt = 1) { const ctx = this.ctx, w = ctx.createGain(), d = this.dist(pos); w.gain.value = amt * (this.ac ? this.ac.wet : 1) * Math.min(1.6, 0.3 + d / 40); w.connect(this.verb); return w; }
   // the room / street / hangar: swaps the reverb impulse
   setAcoustics(id) {
-    this.acId = id; const A = this.ac = ACOUSTICS[id] || ACOUSTICS.city; if (!this.ctx) return; const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sr * (A.len + 0.5)), ir = ctx.createBuffer(2, n, sr);
+    this.acId = id; const A = this.ac = ACOUSTICS[id === 'night' ? 'city' : id] || ACOUSTICS.city; if (!this.ctx) return; const ctx = this.ctx, sr = ctx.sampleRate, n = Math.floor(sr * (A.len + 0.5)), ir = ctx.createBuffer(2, n, sr);
     for (let c = 0; c < 2; c++) { const b = ir.getChannelData(c); let lp = 0;
       for (let i = 0; i < n; i++) { const t = i / sr; lp += ((Math.random() * 2 - 1) - lp) * 0.35; b[i] = t < A.len ? lp * Math.pow(1 - t / A.len, A.pw) * 0.9 : 0; }
       for (const [t0, lv] of A.ech) { const i0 = Math.floor((t0 + (c ? 0.012 : 0)) * sr); for (let k = 0; k < sr * 0.03 && i0 + k < n; k++) b[i0 + k] += (Math.random() * 2 - 1) * lv * Math.exp(-k / (sr * 0.008)); } }
@@ -232,7 +232,7 @@ export class Sfx {
   // random distant sirens (city) and radio traffic; called every frame while playing
   ambientEvents(dt, { map = 'city', inMission = false, squad = false } = {}) {
     if (!this.ctx) return; const E = this.evT; E.siren -= dt; E.chat -= dt;
-    if (E.siren <= 0) { E.siren = 35 + Math.random() * 50; if (map === 'city' && this.buf.siren && this.lpos) { const a = Math.random() * 6.28, p = { x: this.lpos.x + Math.cos(a) * 110, y: 2, z: this.lpos.z + Math.sin(a) * 110 }, o = this.out(p); o.gain.value = 1.4; const s = this.play('siren', o, { lp: 1800, gain: 0.8, rate: 0.98 + Math.random() * 0.06 }); if (s) { this.wetSend(s, o, p, 1); s.stop(this.ctx.currentTime + 6 + Math.random() * 3); } } }
+    if (E.siren <= 0) { E.siren = 35 + Math.random() * 50; if ((map === 'city' || map === 'night') && this.buf.siren && this.lpos) { const a = Math.random() * 6.28, p = { x: this.lpos.x + Math.cos(a) * 110, y: 2, z: this.lpos.z + Math.sin(a) * 110 }, o = this.out(p); o.gain.value = 1.4; const s = this.play('siren', o, { lp: 1800, gain: 0.8, rate: 0.98 + Math.random() * 0.06 }); if (s) { this.wetSend(s, o, p, 1); s.stop(this.ctx.currentTime + 6 + Math.random() * 3); } } }
     if (E.chat <= 0) { E.chat = (squad ? 14 : 28) + Math.random() * 25; if (inMission || squad) this.radio('chat', 0.32); }
   }
   // v2.1 breaching sounds (synthesised): door creak / kick / splinter, charge beeps, flashbang bang and the ringing that follows it
@@ -264,6 +264,47 @@ export class Sfx {
     const g = ctx.createGain(); g.gain.value = 0.05; const lfo = ctx.createOscillator(); lfo.frequency.value = 0.08; const lg = ctx.createGain(); lg.gain.value = 0.03;
     lfo.connect(lg); lg.connect(g.gain); s.connect(f); f.connect(g); g.connect(this.ambBus); s.start(); lfo.start();
   }
+  // ---- v2.2 weather bed: rain (hiss + low patter), wind / sand (gusting band-pass noise) and thunder; levels follow the weather system ----
+  weatherMix(rain, wind, covered = 0, sand = 0) {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.wx) {
+      const mk = (type, freq, q, bus) => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(bus); s.start(0, Math.random() * 1.5); return { s, f, g }; };
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000; lp.connect(this.ambBus);
+      const hiss = mk('highpass', 2200, 0.5, lp), body = mk('bandpass', 700, 0.6, lp), wind = mk('bandpass', 420, 0.9, lp), sandH = mk('highpass', 3200, 0.4, lp);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.17; const lg = ctx.createGain(); lg.gain.value = 140; lfo.connect(lg); lg.connect(wind.f.frequency); lfo.start();
+      const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.31; const lg2 = ctx.createGain(); lg2.gain.value = 0.12; lfo2.connect(lg2); lg2.connect(wind.g.gain); lfo2.start();
+      this.wx = { lp, hiss, body, wind, sandH, lfo, lfo2 };
+    }
+    const w = this.wx, tc = 0.35, mute = 1 - covered * 0.55, amb = this.cfg.ambVol == null ? 1 : Math.min(1.5, this.cfg.ambVol / 0.4);
+    w.hiss.g.gain.setTargetAtTime(rain * 0.28 * mute * amb, t, tc); w.body.g.gain.setTargetAtTime(rain * 0.5 * (1 - covered * 0.2) * amb, t, tc);
+    w.wind.g.gain.setTargetAtTime((wind * 1.1 + rain * 0.12) * amb * (1 - covered * 0.5), t, tc); w.sandH.g.gain.setTargetAtTime(sand * 0.34 * mute * amb, t, tc);
+    w.lp.frequency.setTargetAtTime(covered > 0.5 ? 1600 : 20000, t, 0.25);
+  }
+  thunder(delay = 0.5, gain = 1, covered = 0) {
+    if (!this.ctx) return; const ctx = this.ctx, t = ctx.currentTime + delay, o = this.out(); o.gain.value = 0.9 * gain * (1 - covered * 0.35);
+    this.noiseBurst(o, t, { type: 'highpass', freq: 1800, q: 0.6, gain: 0.35, attack: 0.004, decay: 0.2 });
+    this.noiseBurst(o, t + 0.03, { type: 'lowpass', freq: 380, q: 0.8, gain: 1.1, attack: 0.05, decay: 2.8 });
+    this.noiseBurst(o, t + 0.5, { type: 'lowpass', freq: 160, q: 1, gain: 0.9, attack: 0.3, decay: 3.6 }); this.tone(o, t + 0.1, 62, 34, 2.4, 0.7);
+  }
+  // ---- v2.2 helicopter: blade-chop (sawtooth-modulated rotor noise), turbine whine and a low thrum, positioned in 3D (or in the cabin) ----
+  heliLoop(enemy = false) {
+    if (!this.ctx) return null; const ctx = this.ctx, t = ctx.currentTime;
+    const pan = ctx.createPanner(); pan.panningModel = this.panModel; pan.distanceModel = 'inverse'; pan.refDistance = 14; pan.rolloffFactor = 1.1; pan.maxDistance = 400;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3000; const out = ctx.createGain(); out.gain.value = 0; out.connect(lp); lp.connect(pan); pan.connect(this.fxBus); pan.connect(this.verb);
+    const mkN = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(out); s.start(0, Math.random() * 1.5); return { s, fl, g }; };
+    const chop = mkN('lowpass', 520, 0.8), air = mkN('bandpass', 1500, 0.7);
+    const lfo = ctx.createOscillator(); lfo.type = 'sawtooth'; lfo.frequency.value = 21; const lg = ctx.createGain(); lg.gain.value = 0.55; lfo.connect(lg); lg.connect(chop.g.gain); lfo.start();
+    const lfo2 = ctx.createOscillator(); lfo2.type = 'square'; lfo2.frequency.value = 42; const lg2 = ctx.createGain(); lg2.gain.value = 0.12; lfo2.connect(lg2); lg2.connect(air.g.gain); lfo2.start();
+    const th = ctx.createOscillator(); th.type = 'sine'; th.frequency.value = 52; const thg = ctx.createGain(); thg.gain.value = 0; th.connect(thg); thg.connect(out); th.start();
+    const wh = ctx.createOscillator(); wh.type = 'sawtooth'; wh.frequency.value = enemy ? 1500 : 1900; const whf = ctx.createBiquadFilter(); whf.type = 'bandpass'; whf.frequency.value = enemy ? 1500 : 1900; whf.Q.value = 9; const whg = ctx.createGain(); whg.gain.value = 0; wh.connect(whf); whf.connect(whg); whg.connect(out); wh.start();
+    const set = (pos, rpm = 1, vol = 1, cabin = 0) => { const n = ctx.currentTime; if (pos) { pan.positionX.setTargetAtTime(pos.x, n, 0.05); pan.positionY.setTargetAtTime(pos.y, n, 0.05); pan.positionZ.setTargetAtTime(pos.z, n, 0.05); }
+      lfo.frequency.setTargetAtTime(6 + rpm * 15.5, n, 0.15); lfo2.frequency.setTargetAtTime(12 + rpm * 31, n, 0.15); th.frequency.setTargetAtTime(30 + rpm * 24, n, 0.2); wh.frequency.setTargetAtTime(700 + rpm * (enemy ? 800 : 1200), n, 0.2); whf.frequency.setTargetAtTime(700 + rpm * (enemy ? 800 : 1200), n, 0.2);
+      chop.g.gain.setTargetAtTime(0.5 * rpm, n, 0.1); air.g.gain.setTargetAtTime(0.14 * rpm, n, 0.1); thg.gain.setTargetAtTime(0.35 * rpm, n, 0.2); whg.gain.setTargetAtTime(0.03 * rpm, n, 0.2);
+      out.gain.setTargetAtTime(vol * (cabin ? 0.75 : 1.2), n, 0.12); lp.frequency.setTargetAtTime(cabin ? 1500 : 4200, n, 0.2); };
+    out.gain.setTargetAtTime(0.0001, t, 0.1);
+    return { set, stop: () => { const n = ctx.currentTime; out.gain.setTargetAtTime(0, n, 0.12); setTimeout(() => { for (const o of [lfo, lfo2, th, wh, chop.s, air.s]) { try { o.stop(); } catch (e) { } } try { pan.disconnect(); } catch (e) { } }, 700); } };
+  }
+  heliGun(pos = null) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.out(pos); o.gain.value = 0.7; this.noiseBurst(o, t, { type: 'bandpass', freq: 1900, q: 0.8, gain: 0.8, decay: 0.05 }); this.noiseBurst(o, t, { type: 'lowpass', freq: 500, q: 0.8, gain: 1.0, decay: 0.1 }); }
   listener(cam) {
     if (!this.ctx) return; const L = this.ctx.listener; const p = cam.position; this.lpos = this.lpos || { x: 0, y: 0, z: 0 }; this.lpos.x = p.x; this.lpos.y = p.y; this.lpos.z = p.z; const f = cam.getWorldDirection(this._f || (this._f = cam.position.clone()));
     if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }

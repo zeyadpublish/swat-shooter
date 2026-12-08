@@ -110,7 +110,7 @@ export class UI {
     document.body.classList.add('editing'); $('layouted').classList.remove('hidden'); $('settings').classList.add('hidden');
     $('hud').classList.remove('hidden');
     const D = g.touch.constructor.DEFAULTS;
-    const FOOT = ['joybase', 'tSprint', 'tMed', 'tUse', 'tAim', 'tPause', 'tReload', 'tFire', 'tCrouch', 'tNade', 'tC4', 'tFlash', 'tCharge', 'tKick', 'tShield', 'tSquad', 'tAct'], CAR = ['tSteerL', 'tSteerR', 'tBrake', 'tGas', 'tExit', 'carSpd', 'tSeat'];
+    const FOOT = ['joybase', 'tSprint', 'tMed', 'tUse', 'tAim', 'tPause', 'tReload', 'tFire', 'tCrouch', 'tNade', 'tC4', 'tFlash', 'tCharge', 'tKick', 'tShield', 'tSquad', 'tLight', 'tNvg', 'tAct'], CAR = ['tSteerL', 'tSteerR', 'tBrake', 'tGas', 'tExit', 'carSpd', 'tSeat'];
     let els = FOOT.map(id => $(id)).filter(Boolean); document.body.classList.remove('editcar');
     $('leMode').textContent = 'CAR CONTROLS';
     $('leMode').onclick = () => { const car = document.body.classList.toggle('editcar'); $('leMode').textContent = car ? 'ON-FOOT CONTROLS' : 'CAR CONTROLS'; els.forEach(b => b.classList.remove('sel')); sel = null; els = (car ? CAR : FOOT).map(id => $(id)).filter(Boolean); $('leName').textContent = 'TAP A CONTROL'; };

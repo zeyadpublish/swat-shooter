@@ -58,7 +58,8 @@ export class Player {
   update(dt, inp) {
     const g = this.g, k = inp.keys;
     if (this.dead) { this.deadTime += dt; this.c.update(dt); return; }
-    const pass = !!this.vehicle && this.seat === 'p' && !this.vehTrans; // v1.8 passenger: seated, aims and shoots out of the window
+    const pass = (!!this.vehicle && this.seat === 'p' && !this.vehTrans) || !!this.heliSeat; // v1.8 passenger: seated, aims and shoots out of the window
+    if (!pass && this.heliPilot) { this.moving = false; this.sprint = false; this.aiming = false; this.crouch = false; inp.reloadPressed = false; this.c.root.visible = false; this.c.update(dt); return; } // v2.2 piloting the helicopter
     if (!pass && (this.vehicle || this.vehTrans)) { this.moving = false; this.sprint = false; this.aiming = false; this.crouch = false; inp.reloadPressed = false; if (this.vehicle && !this.vehTrans) g.vehicles.poseDriver(this.c, this.vehicle); this.c.update(dt); return; } // driving / climbing in or out: Vehicles moves us
     let f = 0, s = 0, gait = 'crouch'; // v1.8 fix: declared outside the !pass block (the animation code below reads them)
     if (pass) this.passengerStep(dt, inp); else {
@@ -197,7 +198,7 @@ export class Player {
     const rec = Math.min(this.recoil, dt * 0.35); this.pitch -= rec; this.recoil -= rec;
     // regen
     if (g.time - this.lastHurt > 5 && this.health < 100) this.health = Math.min(100, this.health + 14 * dt);
-    this.c.root.position.copy(pass ? this.vehicle.passengerSeat() : this.pos);
+    this.c.root.position.copy(pass && this.vehicle ? this.vehicle.passengerSeat() : this.pos);
     // support hand leaves the handguard for reloads, weapon swaps and medkits
     const rt = this.reloading > 0 ? (W.reload - this.reloading) / W.reload : -1;
     this.c.ikTarget = (rt > 0.08 && rt < 0.9) || this.switching || this.healT > 0 ? 0 : 1;
@@ -218,11 +219,11 @@ export class Player {
   }
   // passenger: no walking; the look direction is limited to an arc out of the passenger window (±105° around the side)
   passengerStep(dt, inp) {
-    const v = this.vehicle; this.moving = false; this.sprint = false; this.crouch = true; this.grounded = true; this.turning = null; this.landTimer = 0;
+    const v = this.vehicle || this.heliSeat; this.moving = false; this.sprint = false; this.crouch = true; this.grounded = true; this.turning = null; this.landTimer = 0;
     inp.jumpPressed = false; if (inp.medkitPressed) { inp.medkitPressed = false; this.useMedkit(); }
     this.aiming = !!inp.aim; const c0 = v.yaw + Math.PI / 2, lim = 1.83; const d = angDiff(this.yaw, c0);
     if (d > lim) this.yaw = c0 + lim; else if (d < -lim) this.yaw = c0 - lim;
-    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.6, 0.5);
+    this.pitch = THREE.MathUtils.clamp(this.pitch, this.heliSeat ? -1.2 : -0.6, this.heliSeat ? 0.45 : 0.5);
   }
   get medkits() { return prog().medkits | 0; }
   useMedkit() {
@@ -309,7 +310,7 @@ export class Player {
     const kick = W.recoil * (this.aiming ? 0.65 : 1) * (this.crouch ? 0.7 : 1);
     this.pitch += kick; this.recoil += kick * 0.85; this.yaw += (Math.random() - 0.5) * kick * 0.8;
     g.shake = Math.min(1.6, g.shake + 0.25 * Math.max(1, W.recoil / 0.011) ** 0.6);
-    g.fx.muzzleFlash(this.c.muzzle, firstMd, true, W.flash);
+    g.fx.muzzleFlash(this.heliSeat && this.heliSeat.u ? this.heliSeat.u.muzzle : this.c.muzzle, firstMd, !this.heliSeat, W.flash); // v2.2: door gunner: the flash is on the pintle gun, no point light inside the cabin
     if (W.pump) { this.pumpT = 0.45; setTimeout(() => g.fx.shell(this.c), 380); } else g.fx.shell(this.c);
     g.sfx.gunshot(null, 1, W.sound); g.haptic(W.pellets > 1 || W.scope ? 30 : 9, 'fire');
     g.alert(this.pos, W.suppressed ? 9 : W.sound === 'pistol' ? 32 : 45); if (!W.suppressed && g.hud.noisePing) g.hud.noisePing();
@@ -326,6 +327,7 @@ export class Player {
     }
   }
   damage(amount, fromPos, kind) {
+    if (this.invuln > 0) return;
     if (this.dead) return;
     if (this.shield && kind === 'bullet' && this.g.breach && this.g.breach.blocks(fromPos)) { // v2.1 riot shield: frontal bullets stop dead
       const g = this.g, fw = fwdVec(this.yaw), sp = this.pos.clone().addScaledVector(fw, 0.7).setY(this.pos.y + 1.2); g.breach.stats.blocked++;

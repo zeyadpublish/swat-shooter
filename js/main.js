@@ -19,7 +19,7 @@ import { MAPS, MAP_BY_ID } from './maps.js';
 import { Campaign } from './campaign.js';
 import { raycastBoxes } from './physics.js';
 import { CharacterFactory, ENEMY_LOOKS, enemyLook, RIGS } from './character.js';
-import { Killcam } from './killcam.js'; import { Phone } from './phone.js'; import { TimeOfDay } from './tod.js'; import { Route } from './route.js'; import { Squad } from './squad.js'; import { SquadRadial } from './radial.js'; import { PhotoMode } from './photo.js'; import { Radio } from './radio.js'; import { Attachments } from './attach.js';
+import { Killcam } from './killcam.js'; import { Phone } from './phone.js'; import { TimeOfDay } from './tod.js'; import { Route } from './route.js'; import { Squad } from './squad.js'; import { Night } from './night.js'; import { Weather } from './weather.js'; import { Helicopter, EnemyHeli } from './heli.js'; import { SquadRadial } from './radial.js'; import { PhotoMode } from './photo.js'; import { Radio } from './radio.js'; import { Attachments } from './attach.js';
 import { FX } from './fx.js';
 import { Vehicles } from './vehicle.js';
 import { Destruct } from './destruct.js';
@@ -361,7 +361,7 @@ class Game {
     // lighting from HDR
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const info = analyzeHDR(hdr);
-    this.scene.background = hdr; this.scene.environment = hdr; this.scene.environmentIntensity = 0.75; this.scene.backgroundIntensity = 0.9;
+    this.scene.background = hdr; this.hdrBg = hdr; this.scene.environment = hdr; this.scene.environmentIntensity = 0.75; this.scene.backgroundIntensity = 0.9;
     const fogC = info.fogColor.clone().multiplyScalar(0.9);
     this.scene.fog = new THREE.FogExp2(fogC, 0.0065);
     const sun = this.sun = new THREE.DirectionalLight(0xfff0dc, 3.2);
@@ -388,7 +388,7 @@ class Game {
     this.vis = new Visuals(this); this.setupPost(); this.applySettings(); this.applyEnv(); this.vis.onMap();
     this.mp = new MP(this); this.voice = new Voice(this); this.menuSet = new MenuSet(this);
     this.campaign = new Campaign(this);
-    this.tod = new TimeOfDay(this); this.route = new Route(this); this.squad = new Squad(this); this.squadRadial = new SquadRadial(this); this.photoMode = new PhotoMode(this); this.radio = new Radio(this.sfx); this.attach = new Attachments(this); this.killcam = new Killcam(this); this.timeScale = 1; this.phone = new Phone(this);
+    this.tod = new TimeOfDay(this); this.night = new Night(this); this.night.attach(this.composer); this.night.onMap(); this.weather = new Weather(this); this.weather.onMap(); this.helicopter = new Helicopter(this); this.heliEnemy = new EnemyHeli(this); this.route = new Route(this); this.squad = new Squad(this); this.squadRadial = new SquadRadial(this); this.photoMode = new PhotoMode(this); this.radio = new Radio(this.sfx); this.attach = new Attachments(this); this.killcam = new Killcam(this); this.timeScale = 1; this.phone = new Phone(this);
     this.meta = new Meta(this); this.bindUI(); this.bindInput(); this.resetEarn();
     this.setPlayerTint(this.opLook());
     if (MOBILE) { this.touch = new TouchControls(this); this.ui.applyLayout(); }
@@ -429,6 +429,7 @@ class Game {
     else if (aa === 'taa') c.addPass(new SMAAPass(innerWidth, innerHeight)); // WebGL has no real TAA: SMAA stands in (morphological AA, sharper than FXAA)
     // HDR: filmic ACES tone mapping; off = plain linear output
     r.toneMapping = s.hdr ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping; r.toneMappingExposure = s.hdr ? 1.0 : 0.9;
+    if (this.night) this.night.attach(c); // v2.2 night-vision pass (last, display-referred)
   }
   // quality tier moved (preset / texture quality): shadow box + light, grade pass, sun disc, decals, glass follow it live (the city / asset set needs a restart, see settings footer)
   tierChanged() { if (!this.sun) return; this.applyShadows(); this.applyEnv(); if (this.vis) this.vis.onMap(); this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.setupPost(); this.resize(); }
@@ -491,6 +492,7 @@ class Game {
     if (!this.sun) return; // still loading: everything is applied once at the end of load()
     if (G.includes(k) || k === 'gPreset') { if (k === 'gPreset') { this.applyShadows(); this.applyTextures(); this.applyReflections(); this.tierChanged(); this.fx.q = { low: 0.35, medium: 0.65, high: 1, cinematic: 1.6 }[s.fxQ] || 1; }
       this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.setupPost(); this.resize(); }
+    else if (k === 'weather') { if (this.weather) this.weather.refresh(); }
     else if (k === 'shadowQ') this.applyShadows();
     else if (k === 'texQ') { this.applyTextures(); this.tierChanged(); }
     else if (k === 'rt') this.applyReflections();
@@ -536,7 +538,7 @@ class Game {
     const prev = this.gpuSets();
     this.world.build({ lite: this.lite, lowShadow: this.tier === 'low', floorCap: this.floorCap(), map: id });
     if (this.vehicles) this.vehicles.setSpawns(this.world.vehicleSpawns);
-    if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); if (this.fx && this.fx.clearDecals) this.fx.clearDecals(); this.hud.map = null; this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
+    if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); if (this.fx && this.fx.clearDecals) this.fx.clearDecals(); this.hud.map = null; if (this.night) this.night.onMap(); if (this.weather) this.weather.onMap(); if (this.helicopter) { this.helicopter.reset(); this.heliEnemy.reset(); } if (this.tod) { if (id === 'night') { this.tod.set(23.2); this.nightForced = true; } else if (this.nightForced) { this.tod.reset(); this.nightForced = false; } } this.applyEnv(); this.applyReflections(); this.applyTextures(); if (this.vis) this.vis.onMap(); if (this.menuSet) this.menuSet.on = !this.menuSet.on && false; if (this.fx && this.fx.decals) for (const d of this.fx.decals) d.visible = false;
     if (this.player && this.state === 'menu') { this.player.reset(this.world.playerSpawn); this.menuPose && this.menuPose(); }
     this.releaseUnused(prev);
     return true;
@@ -549,6 +551,8 @@ class Game {
     this.scene.environmentIntensity = e.envI; this.scene.backgroundIntensity = e.bgI;
     if (this.vis) this.vis.light();
     if (this.tod) this.tod.apply();
+    if (this.night) this.night.afterEnv();
+    if (this.weather) this.weather.afterEnv();
   }
   resetEarn() { this.earn = { kills: 0, hs: 0, waves: 0, streakXP: 0, streakCoins: 0, coins: 0, xp: 0, startXP: prog().xp }; }
   reward(coins, xp) { if (!this.earn) this.resetEarn(); if (this.mp && this.mp.active) xp *= 2; /* v1.7: multiplayer earns double XP (the 2X XP badge) */ this.earn.coins += coins; this.earn.xp += xp; addCoins(coins); const r = addXP(xp); if (r.up) this.rankUp(r.after.lv); }
@@ -606,6 +610,7 @@ class Game {
       if (e.code === 'KeyB' && !e.repeat) this.input.chargePressed = true;
       if (e.code === 'KeyT' && !e.repeat) this.input.flashPressed = true;
       if (e.code === 'KeyY' && !e.repeat) this.input.shieldPressed = true;
+      if (e.code === 'KeyI' && !e.repeat && this.night) this.night.toggleLight(); if (e.code === 'KeyO' && !e.repeat && this.night) this.night.toggleNvg();
       if (e.code === 'KeyU' && !e.repeat && this.squadRadial) this.squadRadial.show(); else if (!e.repeat && this.squadRadial) this.squadRadial.key(e.code);
       if (e.code === 'KeyH' && !e.repeat) { if (this.player.vehicle) this.hornKey(); else this.input.medkitPressed = true; }
       if (e.code === 'KeyX' && !e.repeat) this.input.seatPressed = true;
@@ -673,7 +678,7 @@ class Game {
   startGame() {
     this.armBoot(); // a map that crashes on start counts too
     if (this.phone) this.phone.close(true); if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); this.carCool = 0;
-    if (this.breach) this.breach.reset(); this.sfx.init(); this.setPlayerTint(this.opLook()); this.mpPaused = false; this.resetEarn();
+    if (this.breach) this.breach.reset(); if (this.night) this.night.reset(); if (this.helicopter) { this.helicopter.reset(); this.heliEnemy.reset(); } this.sfx.init(); this.setPlayerTint(this.opLook()); this.mpPaused = false; this.resetEarn();
     for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = [];
     this.vehicles.reset(); this.player.reset(this.world.playerSpawn); this.player.c.root.visible = true; this.pickups.clear(); this.pickups.placeSpots(this.world.medkitSpots); this.hud.weaponChanged(); this.hud.resetMatch();
     this.kills = 0; this.score = 0; this.wave = 0; this.waveKills = 0; this.waveTotal = 0; this.intermission = 0; this.gameOverT = -1; this.startT = this.time;
@@ -747,7 +752,7 @@ class Game {
   }
   toMenu(keepRoom) {
     if (!keepRoom && this.mp.role && !this.mp.leaving) { this.mp.leave(); return; }
-    this.campaign.stop(); if (this.phone) this.phone.close(true); if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); this.state = 'menu'; this.mpPaused = false; for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = []; this.pickups.clear();
+    this.campaign.stop(); if (this.night) this.night.reset(); if (this.helicopter) { this.helicopter.reset(); this.heliEnemy.reset(); } if (this.phone) this.phone.close(true); if (this.killcam) this.killcam.reset(); if (this.squad) this.squad.clear(); if (this.route) this.route.clear(); this.state = 'menu'; this.mpPaused = false; for (const e of this.enemies) e.c.dispose(this.scene); this.enemies = []; this.pickups.clear();
     this.vehicles.reset(); this.setPlayerTint(this.opLook()); this.player.reset(this.world.playerSpawn); this.hud.weaponChanged(); this.menuPose();
     $('btnRestart').textContent = 'PLAY AGAIN'; $('btnMenu').textContent = 'MAIN MENU'; $('sumTable').innerHTML = '';
     if (!keepRoom) this.showScreen('menu'); if (document.pointerLockElement) document.exitPointerLock();
@@ -778,7 +783,7 @@ class Game {
     this.sfx.phone && this.sfx.phone('car'); this.hud.toast('CAR DELIVERED'); return true;
   }
   // v2.2 hook: the real police helicopter plugs in as g.helicopter = { available, call() }
-  callHelicopter() { if (this.helicopter && this.helicopter.available) return this.helicopter.call(); return false; }
+  callHelicopter(board = false) { if (this.helicopter && this.helicopter.available) return this.helicopter.call(board); return false; }
   alert(pos, r) { for (const e of this.enemies) if (!e.dead && e.pos.distanceTo(pos) < r) e.alert(); }
   spawnEnemy(at, forceLook) {
     const p = this.player.pos;
@@ -839,6 +844,8 @@ class Game {
   updateGame(dt) {
     this.time += dt;
     const inp = this.mpPaused || (this.mp.active && this.mp.chatOpen) ? { keys: {}, fire: false, aim: false } : this.input;
+    if (this.world && this.world.radar) this.world.radar.rotation.y += dt * 1.1; // v2.2 control-tower radar
+    if (this.helicopter) { this.helicopter.update(dt, inp); this.heliEnemy.update(dt); }
     this.vehicles.update(dt, inp);
     this.player.update(dt, inp);
     this.bombs.update(dt, inp); this.breach.update(dt, inp); this.ops.update(dt, inp); this.destruct.update(dt);
@@ -889,6 +896,7 @@ class Game {
       cam.updateProjectionMatrix(); return;
     }
     if (cam.view && cam.view.enabled) cam.clearViewOffset();
+    if (this.helicopter && this.helicopter.camera(cam, dt)) return; // v2.2 pilot seat
     if (p.vehicle && !p.dead && p.seat !== 'p') { // third-person chase camera around the vehicle (mouse / right thumb orbits, swings back behind when driving)
       const v = p.vehicle, pitch = THREE.MathUtils.clamp(p.pitch, -0.7, 0.35), yaw = p.yaw;
       const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -913,6 +921,7 @@ class Game {
     const side = THREE.MathUtils.lerp(0.55, 0.62, this.aimT) * this.shoulder;
     let back = THREE.MathUtils.lerp(p.sprint ? 2.9 : 2.6, 1.25, this.aimT);
     if (p.dead) back = 3.5;
+    if (p.heliSeat && !p.dead) back = Math.max(0.3, 0.62 * Math.cos(p.pitch)); // v2.2 door gunner: the camera sits in the cabin, behind the operator (the hull is single sided, so it is see-through from inside)
     let shoulder = pivot.clone().addScaledVector(right, side); shoulder.y += 0.1;
     const sd = shoulder.clone().sub(pivot); const sl = sd.length(); sd.normalize();
     const cb = p.vehicle ? this.world.boxes.filter(b => b.owner !== p.vehicle) : this.world.boxes; // passenger: ignore our own car
@@ -962,7 +971,7 @@ class Game {
     if (this.state === 'playing' || this.state === 'gameover') { if (dt > 0 && !this.kcActive) this.updateGame(dt); }
     else if (this.state === 'menu') { this.time += dt; this.player.c.update(dt); }
     this.updateCamera(this.photo ? rdt : dt);
-    if (this.phone) this.phone.update(rdt); if (this.tod && this.state === 'playing') this.tod.update(dt);
+    if (this.phone) this.phone.update(rdt); if (this.tod && this.state === 'playing') this.tod.update(dt); if (this.night) this.night.update(dt); if (this.weather && this.state === 'playing') this.weather.update(dt);
     if (this.menuSet) this.menuSet.update(dt);
     this.fx.update(dt); if (this.vis) this.vis.update();
     // keep the sun shadow frustum centred on the action

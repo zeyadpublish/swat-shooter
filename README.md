@@ -2,6 +2,14 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v2.2 night, weather, helicopters, real military base
+- **Night city** (map select, phone time-of-day = Night, missions BLACKOUT and DEAD OF NIGHT): moonlit sky with stars and moon, working streetlights (light cards + a few real lights), lit windows, weapon **flashlight (I / LIGHT button)** and **night vision goggles (O / NVG button)** with a green post effect, noise and vignette.
+- **Weather** (phone Weather app and Settings: Auto, Clear, Overcast, Rain, Fog, Sandstorm): rain streaks, puddle ripples, wet roads, lightning and thunder, desert fog, sandstorm particles with wind sound; shorter sight for enemies in bad weather. Particle budgets scale per quality tier; some missions set the forecast.
+- **Police helicopter**: phone Contacts -> Helicopter (fire support: it orbits and shoots hostiles) or Gunner seat (rope pick-up, shoot from the side door while it orbits). X in the gunner seat moves you to the pilot seat (arcade flight: WASD / stick, Space or C / UP and DOWN pads, nose gun). E fast-ropes you down. Rotor animation, rotor wash dust, turbine and chop sound.
+- **Enemy gunships** in LAST OUT (city) and HANGAR SWEEP (base): shoot them down for an explosion, crash and burning wreck.
+- **Military base**: ribbed hangars with sliding doors and interiors, control tower with a rotating radar, runway and taxiway markings and edge lights, parked jets and tanks (two LOD levels each, colliders), guard booth, warning signs, watchtower searchlights.
+- **Performance**: night, weather and heli extras are only built when used; LOW base scene is at or below v2.1; everything new is generated in code (no new downloads, no exe growth beyond code).
+
 ## v2.1 phone, gunsmith, breaching, hostages, squad
 - **GTA-style phone** (P or double Up; the phone button on touch): Home, Missions (GPS route to the next objective), Map, Contacts (call backup, helicopter, vehicle), Store, Messages, Radio, Camera / photo mode, Time of day and Settings. Esc backs out.
 - **Weapon attachments + gunsmith**: sights (red dot, ACOG), suppressor, compensator, grips, extended mags, laser; per-weapon, saved, shown on the model, real stat effects.
