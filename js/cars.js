@@ -39,7 +39,20 @@ export function normCar(scene, { livery = true, lightbar = true, paint = null, p
     if ((/tail[ _]lamp|red optical lens/i.test(n + ' ' + mn) || /^tail$/i.test(mn) || /^(Lens_Red|LED_Red|Lamp_RedDark)$/i.test(mn)) && !o.userData.bar) o.userData.tail = true;
     if (paint && paintMat.test(mn) && !/black/i.test(mn)) { o.material = o.material.clone(); o.material.color.set(paint); if (o.material.isMeshPhysicalMaterial) { o.material.metalness = matte ? 0.1 : 0.5; o.material.roughness = matte ? 0.7 : 0.32; if (matte) o.material.clearcoat = 0; } else { o.material.roughness = 0.75; o.material.metalness = 0.15; } }
   });
-  const sw = root.children.find(m => /^Steering_Wheel/.test(m.name)); if (sw) { const c = new THREE.Box3().setFromObject(sw).getCenter(new THREE.Vector3()); root.userData.seatZ = c.z - 0.5; } // v2.0: modelled cabin -> seat behind the wheel
+  // v2.0: modelled cabin -> seat behind the wheel. v2.2.2: the wheel itself (all its parts) for the driver's hands, and the front seat
+  // (seat materials, when the set has them) for the driver's hip point; the lite set has no seats, so the wheel gives the fallback
+  const swl = root.children.filter(m => /^Steering_Wheel/.test(m.name));
+  if (swl.length) { const sb = new THREE.Box3(); swl.forEach(m => sb.expandByObject(m)); const c = sb.getCenter(new THREE.Vector3()), sz = sb.getSize(new THREE.Vector3());
+    root.userData.seatZ = c.z - 0.5; const W = root.userData.wheel = { x: c.x, y: c.y, z: c.z, r: THREE.MathUtils.clamp(Math.max(sz.x, sz.y) / 2, 0.12, 0.24) };
+    const pts = [], v = new THREE.Vector3(); root.updateMatrixWorld(true);
+    for (const m of root.children) { if (!m.isMesh || !/seat/i.test(m.material.name || '')) continue; const p = m.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (v.x > 0.12 && v.z < W.z && v.z > W.z - 1.3) pts.push(v.clone()); } }
+    let hy = W.y - 0.26, hz = W.z - 0.52; // no seat mesh (lo set): typical H-point under the wheel
+    if (pts.length > 30) { const z1 = Math.max(...pts.map(p => p.z)), top = Math.max(...pts.filter(p => p.z > z1 - 0.15).map(p => p.y)), zb = pts.filter(p => p.y > top + 0.3).map(p => p.z).sort((a, b) => a - b);
+      hy = THREE.MathUtils.clamp(top - 0.1, W.y - 0.45, W.y + 0.12); if (zb.length) hz = THREE.MathUtils.clamp(zb[Math.floor(zb.length * 0.9)] + 0.3, W.z - 0.72, W.z - 0.5); }
+    root.userData.hip = { x: W.x + 0.04, y: hy, z: hz }; }
+  // v2.2.2: modelled front doors (van, ambulance) are tagged so the vehicle can hinge them instead of faking a door
+  root.traverse(o => { if (o.isMesh && /^Door_(L|R|Left|Right)(?![a-z])/i.test(o.name)) o.userData.door = 1; });
   if (interior) addInterior(root);
   // hidden meshes are dropped so instancing / baking skips them
   const gone = []; root.traverse(o => { if (o.isMesh && !o.visible) gone.push(o); }); for (const o of gone) o.parent.remove(o);

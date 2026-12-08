@@ -56,6 +56,7 @@ export class CharacterFactory {
     this.clips = {}; for (const c of gltf.animations) this.clips[c.name] = c;
     this.template.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
     this.calibrateGun();
+    this.buildSitClips(); // v2.2.2 seated poses (no sitting clip in the Mixamo pack)
     this.rigs = {}; for (const k in extra) this.rigs[k] = prepareRig(extra[k], this);
   }
   // Place the rifle so its barrel points from the right hand toward the left hand in the aiming pose.
@@ -77,6 +78,37 @@ export class CharacterFactory {
     // support hand: its orientation relative to the rifle in the aiming pose (reused when IK puts it on any handguard)
     this.leftHo = qWorld.clone().invert().multiply(lh.getWorldQuaternion(new THREE.Quaternion()));
     this.debug = { fwd: fwd.toArray(), pR: pR.toArray(), pL: pL.toArray() };
+  }
+  // v2.2.2: seated clips built from the stock clips by re-aiming bones in character space (works for every rig: the Rocketbox
+  // skins copy the Mixamo skeleton). 'sit drive' = hands forward for the wheel (two-bone IK puts them on the rim at runtime),
+  // 'sit ride' / 'sit ride aim' = the passenger's legs seated, upper body from 'idle' / 'idle aiming'. sitHip[name] = hip point
+  // in the character's root space, so a seat can be placed by its hip (H-point) whatever the rig.
+  buildSitClips() {
+    this.sitHip = {};
+    const make = (baseName, name, arms) => {
+      const base = this.clips[baseName]; if (!base) return;
+      const root = new THREE.Group(), model = SkeletonUtils.clone(this.template); model.scale.setScalar(0.01); model.rotation.y = Math.PI; root.add(model);
+      const mixer = new THREE.AnimationMixer(model); mixer.clipAction(base).play(); mixer.update(0); root.updateMatrixWorld(true);
+      const B = (n) => model.getObjectByName('mixamorig' + n), wp = (o) => o.getWorldPosition(new THREE.Vector3());
+      const U = new THREE.Vector3(0, 1, 0), F = new THREE.Vector3(0, 0, -1), R = new THREE.Vector3().crossVectors(F, U); // faces -Z at yaw 0
+      const D = (f, u, r) => new THREE.Vector3().addScaledVector(F, f).addScaledVector(U, u).addScaledVector(R, r).normalize();
+      const aim = (a, b, dir) => { const A = B(a), C = B(b); if (!A || !C) return; const cur = wp(C).sub(wp(A)).normalize(); const q = new THREE.Quaternion().setFromUnitVectors(cur, dir); setWorldQuat(A, q.multiply(A.getWorldQuaternion(new THREE.Quaternion()))); root.updateMatrixWorld(true); };
+      if (arms) { aim('Spine', 'Spine1', D(-0.16, 1, 0)); aim('Spine1', 'Spine2', D(-0.08, 1, 0)); aim('Spine2', 'Neck', D(0.04, 1, 0)); aim('Neck', 'Head', D(0.12, 1, 0)); }
+      for (const [sd, sg] of [['Left', -1], ['Right', 1]]) {
+        aim(sd + 'UpLeg', sd + 'Leg', D(0.97, 0.12, sg * 0.13)); aim(sd + 'Leg', sd + 'Foot', D(0.5, -0.86, sg * 0.04)); aim(sd + 'Foot', sd + 'ToeBase', D(0.88, -0.3, 0));
+        if (arms) { aim(sd + 'Shoulder', sd + 'Arm', D(0.05, -0.05, sg)); aim(sd + 'Arm', sd + 'ForeArm', D(0.5, -0.72, sg * 0.3)); aim(sd + 'ForeArm', sd + 'Hand', D(0.86, 0.3, -sg * 0.38)); }
+      }
+      const tracks = [];
+      for (const t of base.tracks) { const [bn, prop] = t.name.split('.'); const o = model.getObjectByName(bn); if (!o) continue;
+        // a tiny wobble in the middle key: three's PropertyMixer skips writing values that did not change since the last frame, so a truly
+        // constant pose would let the procedural spine aim / twist (added after the mixer) accumulate frame after frame (he slowly hunched over)
+        if (prop === 'quaternion') { const q = o.quaternion.toArray(), m = o.quaternion.clone(); m.x += 2e-4; m.normalize(); tracks.push(new THREE.QuaternionKeyframeTrack(t.name, [0, 0.5, 1], [...q, ...m.toArray(), ...q])); }
+        else if (prop === 'position') { const v = o.position.toArray(); tracks.push(new THREE.VectorKeyframeTrack(t.name, [0, 0.5, 1], [...v, v[0] + 0.02, v[1], v[2], ...v])); } } // (cm: the model is scaled 0.01)
+      this.clips[name] = new THREE.AnimationClip(name, 1, tracks);
+      this.sitHip[name] = root.worldToLocal(wp(B('Hips'))); this.sitTop = this.sitTop || {}; this.sitTop[name] = wp(B('HeadTop_End') || B('Head')).y - wp(B('Hips')).y + (B('HeadTop_End') ? 0.03 : 0.25); // helmet over the head-top joint
+      this.sitLow = this.sitLow || {}; { let lo = Infinity; model.traverse(o => { if (o.isBone && /(Foot|ToeBase|Toe_End)$/.test(o.name)) lo = Math.min(lo, wp(o).y); }); this.sitLow[name] = wp(B('Hips')).y - lo + 0.04; } // hip -> boot sole
+    };
+    make('idle', 'sit drive', true); make('idle', 'sit ride', false); make('idle aiming', 'sit ride aim', false);
   }
   // the upper-body part of a clip (spine, neck, head, arms, hands): layered over locomotion while aiming/firing
   upperClip(name) {
@@ -122,6 +154,9 @@ export class Character {
     // finger joints (joint, child) curled around the handguard
     this.ik.fingers = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap(f => [[F(`LeftHand${f}1`), F(`LeftHand${f}2`)], [F(`LeftHand${f}2`), F(`LeftHand${f}3`)]]).filter(x => x[0] && x[1]);
     this.ikW = 0; this.ikTarget = 1;
+    // v2.2.2 right arm chain (both hands on the steering wheel)
+    this.ikR = this.skin ? { up: V('RightArm').qb, fore: V('RightForeArm').qb, hand: V('RightHand').qb } : { up: b('RightArm'), fore: b('RightForeArm'), hand: b('RightHand') };
+    this.seatYaw = null; this.grip = null; this.gripW = 0; this.seatHip = null;
     this.mixer = new THREE.AnimationMixer(this.model);
     this.actions = {}; this.current = null; this.currentName = '';
     this.aimPitch = 0; this.yaw = 0;
@@ -175,7 +210,11 @@ export class Character {
   }
   phase() { return this.current ? (this.current.time / this.current.getClip().duration) % 1 : 0; }
   update(dt) {
-    this.root.rotation.y = this.yaw;
+    // v2.2.2 seated: the legs stay facing the seat (seatYaw) and the spine twists toward the aim yaw (passenger window)
+    let tw = 0;
+    if (this.seatYaw != null) { let d = this.yaw - this.seatYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); tw = THREE.MathUtils.clamp(d, -1.65, 1.65); this.root.rotation.y = this.yaw - tw; }
+    else this.root.rotation.y = this.yaw;
+    if (this.seatHip) { const off = this.f.sitHip[this.sitClip] || this.f.sitHip['sit drive']; this.root.position.copy(this.seatHip).sub(_v.copy(off).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.root.rotation.y)); }
     // upper-body aim layer: arms/spine hold the aiming pose while the legs keep their locomotion clip
     const dying = /^death/.test(this.currentName);
     const tgt = dying ? 0 : this.upperTarget;
@@ -184,6 +223,7 @@ export class Character {
     if (ua) { if (this.upperW > 0.01) { if (!ua.isRunning()) ua.play(); ua.setEffectiveWeight(this.upperW * 14); } else { ua.setEffectiveWeight(0); ua.stop(); } }
     this.mixer.update(dt);
     this.root.updateMatrixWorld(true);
+    if (tw) { for (const [bn, k] of [[this.bones.spine, 0.3], [this.bones.spine1, 0.35], [this.bones.spine2, 0.35]]) { _q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, tw * k); bn.getWorldQuaternion(_q2); setWorldQuat(bn, _q2.premultiply(_q)); } }
     // aim pitch + breathing + recoil kick, distributed over the spine chain around the character's right axis
     this.breath += dt; this.kickV *= Math.exp(-dt * 13);
     const br = dying ? 0 : Math.sin(this.breath * 1.7) * 0.012;
@@ -208,6 +248,15 @@ export class Character {
     // support hand on the handguard (fades out for reloads, deaths, driving)
     this.ikW += ((dying ? 0 : this.ikTarget) - this.ikW) * Math.min(1, dt * 12);
     if (this.ikW > 0.01 && this.gun && this.root.visible) this.leftHandIK(this.ikW);
+    // v2.2.2 driver: both hands on the steering wheel rim (world targets set by the vehicle)
+    this.gripW += ((this.grip ? 1 : 0) - this.gripW) * Math.min(1, dt * 8);
+    if (this.grip && this.gripW > 0.01 && this.root.visible) {
+      const ry = this.root.rotation.y;
+      for (const [ch, t, sg] of [[this.ik, this.grip.l, -1], [this.ikR, this.grip.r, 1]]) {
+        const pole = new THREE.Vector3(sg * 0.7, -1, 0.2).applyAxisAngle(THREE.Object3D.DEFAULT_UP, ry).normalize();
+        const cur = ch.hand.getWorldPosition(new THREE.Vector3()); solveTwoBone(ch.up, ch.fore, ch.hand, this.gripW < 0.999 ? cur.lerp(t, this.gripW) : t, pole);
+      }
+    }
   }
   // first-aid kit held in the support hand while healing
   showMedkit(on) {

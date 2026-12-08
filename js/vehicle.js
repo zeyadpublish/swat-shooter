@@ -22,6 +22,8 @@ const SPECS = {
   pickup_red: { name: 'PICKUP', hp: 600, max: 25, acc: 10, rev: 6.5, grip: 0.66, mass: 1.2, cab: 0.04, seatY: 0.2 },
   van_white: { name: 'VAN', hp: 640, max: 22, acc: 8, rev: 6, grip: 0.6, mass: 1.5, cab: 0.2, seatY: 0.2 },
   ambulance: { name: 'AMBULANCE', hp: 700, max: 22, acc: 8.5, rev: 6, grip: 0.6, mass: 1.6, cab: 0.18, seatY: 0.22 },
+  mil_mrap: { name: 'MRAP', hp: 1400, max: 20, acc: 7, rev: 5, grip: 0.6, mass: 2.2, cab: 0.32, seatY: 0.2 }, // v2.2.2: cab position for the seated driver (not in a map's motor pool yet)
+  mil_truck: { name: 'CARGO TRUCK', hp: 1200, max: 19, acc: 6.5, rev: 5, grip: 0.58, mass: 2.6, cab: 0.62, seatY: 0.2 },
   suv_tan: { name: 'DESERT SUV', hp: 700, max: 23, acc: 9, rev: 6, grip: 0.62, mass: 1.35, cab: 0.0, seatY: 0.2 },
 };
 export const VEH_SPECS = SPECS;
@@ -33,7 +35,7 @@ function f32(a) { const n = a.count, s = a.itemSize, out = new Float32Array(n * 
 // v1.8 perf: merge every static part of the car body per material (wheels, glass, lamps and siren lenses stay separate)
 function mergeBody(body) {
   body.updateMatrixWorld(true); const groups = new Map();
-  body.traverse(o => { if (!o.isMesh || o.userData.head || o.userData.tail) return; const par = o.parent && /^Wheel(Front|Rear)/.test(o.parent.name) ? o.parent : body;
+  body.traverse(o => { if (!o.isMesh || o.userData.head || o.userData.tail || o.userData.door) return; const par = o.parent && /^Wheel(Front|Rear)/.test(o.parent.name) ? o.parent : body;
     const k = par.uuid + '|' + o.material.uuid + '|' + (o.userData.glass ? 'g' : o.userData.bar ? 'b' : ''); if (!groups.has(k)) groups.set(k, { par, mat: o.material, list: [], ud: { glass: !!o.userData.glass, bar: !!o.userData.bar } }); groups.get(k).list.push(o); });
   for (const { par, mat, list, ud } of groups.values()) { if (list.length < 2) continue; const inv = par.matrixWorld.clone().invert();
     const geos = list.map(o => { const g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); /* v1.9 fix: dequantise (meshopt) BEFORE applyMatrix, else quantised vertices were clamped and the cab / doors of merged cars vanished */ if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
@@ -55,13 +57,15 @@ export class Vehicle {
     if (this.kit === kit && this.body) return; this.kit = kit; this.spec = SPECS[kit] || (/^pickup/.test(kit) ? SPECS.pickup_red : /^van/.test(kit) ? SPECS.van_white : /^suv_civ/.test(kit) ? SPECS.suv_tan : SPECS.police_car);
     if (this.body) { this.root.remove(this.body); this.body.traverse(o => { if (o.isMesh && o.userData.ownGeo) o.geometry.dispose(); }); for (const [m] of this.mats || []) m.dispose(); }
     const src = this.g.world.kits[kit]; const body = src.clone(true); this.body = body; mergeBody(body); // ~45 meshes -> ~12 draw calls
+    this.buildDoors(body); // v2.2.2 hinged front doors (modelled door nodes, else cut out of the body shell)
     const mcache = new Map(); this.mats = []; this.glass = []; this.dentable = []; this.head = []; this.tail = [];
     body.traverse(o => {
       if (!o.isMesh) return; o.castShadow = !o.userData.glass; o.receiveShadow = true;
-      let m = mcache.get(o.material); if (!m) { m = o.material.clone(); mcache.set(o.material, m); this.mats.push([m, m.color.clone(), m.emissive ? m.emissive.clone() : null]); } o.material = m;
+      let m = o.userData.doorPart && /_DoorTrim$/.test(o.material.name) ? null : mcache.get(o.material); // door-trim clone stays its own material
+      if (!m) { m = o.material.clone(); if (!o.userData.doorPart || !/_DoorTrim$/.test(o.material.name)) mcache.set(o.material, m); this.mats.push([m, m.color.clone(), m.emissive ? m.emissive.clone() : null]); } o.material = m;
       if (o.userData.glass) { this.glass.push(o); o.castShadow = false; return; }
       if (o.userData.head) this.head.push(m); if (o.userData.tail) this.tail.push(m);
-      const pc = o.geometry.attributes.position.count; if (pc > 300 && !/Wheel/.test(o.parent && o.parent.name)) { o.geometry = o.geometry.clone(); o.geometry.setAttribute('position', f32(o.geometry.attributes.position)); if (o.geometry.attributes.normal) o.geometry.setAttribute('normal', f32(o.geometry.attributes.normal)); o.userData.ownGeo = true; this.dentable.push({ o, p0: o.geometry.attributes.position.array.slice(), n0: o.geometry.attributes.normal ? o.geometry.attributes.normal.clone() : null }); }
+      const pc = o.geometry.attributes.position.count; if (pc > 300 && !o.userData.doorPart && !/Wheel/.test(o.parent && o.parent.name)) { o.geometry = o.geometry.clone(); o.geometry.setAttribute('position', f32(o.geometry.attributes.position)); if (o.geometry.attributes.normal) o.geometry.setAttribute('normal', f32(o.geometry.attributes.normal)); o.userData.ownGeo = true; this.dentable.push({ o, p0: o.geometry.attributes.position.array.slice(), n0: o.geometry.attributes.normal ? o.geometry.attributes.normal.clone() : null }); }
     });
     this.glassM = this.glass.map(o => o.material); this.glassM0 = this.glassM.map(m => [m.opacity, m.transparent, m.color.clone()]);
     [this.redM, this.blueM] = barMats(body);
@@ -82,7 +86,7 @@ export class Vehicle {
     this.mats.forEach(([m, c, e]) => { m.color.copy(c); if (e) m.emissive.copy(e); });
     this.glass.forEach(o => { o.visible = true; }); this.glassM.forEach((m, i) => { const [op, tr, c] = this.glassM0[i]; m.opacity = op; m.transparent = tr; m.color.copy(c); });
     for (const d of this.dentable) { const a = d.o.geometry.attributes.position; if (d.dirty) { a.array.set(d.p0); a.needsUpdate = true; if (d.n0) d.o.geometry.setAttribute('normal', d.n0.clone()); d.dirty = false; } }
-    this.root.visible = true; this.place();
+    this.root.visible = true; this.setDoor('d', 0); this.setDoor('p', 0); this.place();
   }
   get name() { return this.spec.name; }
   get mass() { return this.spec.mass; }
@@ -94,8 +98,95 @@ export class Vehicle {
   // seat side: driver sits on +right in the model (left-hand drive seen from behind the car), the passenger mirrored
   side(s) { return s === 'p' ? -1 : 1; }
   doorPos(s = 'd') { return this.pos.clone().addScaledVector(this.right(), this.side(s) * (this.hw + 0.55)).addScaledVector(this.fwd(), this.hl * this.spec.cab); }
-  driverSeat() { return this.pos.clone().addScaledVector(this.right(), this.hw * 0.36).addScaledVector(this.fwd(), this.hl * this.spec.cab).add(new THREE.Vector3(0, this.h * this.spec.seatY, 0)); }
-  passengerSeat() { return this.pos.clone().addScaledVector(this.right(), -this.hw * 0.36).addScaledVector(this.fwd(), this.hl * this.spec.cab).add(new THREE.Vector3(0, this.h * this.spec.seatY, 0)); }
+  // v2.2.2 seats by the hip point (H-point): behind and below the modelled steering wheel (all v2.0 kits but the military ones), else from the spec
+  seatHipLocal(s = 'd') { const sg = this.side(s);
+    const H = this.body && this.body.userData.hip, f = this.g.player && this.g.player.c && this.g.player.c.f, top = (f && f.sitTop && f.sitTop['sit drive']) || 0.9, B = this.doorBox;
+    const l = H ? new THREE.Vector3(sg * Math.abs(H.x), H.y, H.z) : new THREE.Vector3(sg * (B ? B.hw : this.hw) * 0.42, this.cabHipY != null ? this.cabHipY : this.h * this.spec.seatY + 0.42, this.cabHipZ != null ? this.cabHipZ : this.hl * this.spec.cab);
+    const low = (f && f.sitLow && f.sitLow['sit drive']) || 0.4; l.y = Math.max(l.y, 0.15 + low); // boots stay above the floor pan in low coupes
+    if (B && B.seatRoof) l.y = Math.min(l.y, B.seatRoof - 0.06 - top); // never through the roof (tall SWAT helmet in low coupes)
+    return l; }
+  local2world(l) { this.root.updateMatrixWorld(true); return this.body.localToWorld(l); }
+  seatHip(s = 'd') { return this.local2world(this.seatHipLocal(s)); }
+  // the player's reference point in a seat (camera pivot, enemy targeting): 0.42 m under the hip, as the crouched pose had it
+  driverSeat() { return this.seatHip('d').sub(new THREE.Vector3(0, 0.42, 0)); }
+  passengerSeat() { return this.seatHip('p').sub(new THREE.Vector3(0, 0.42, 0)); }
+  // hands on the steering wheel rim (10 and 2), world space; null when the kit has no modelled wheel (then the arms rest forward)
+  gripPoints() { const W = this.body && this.body.userData.wheel; if (!W) return null; const r = W.r, x = Math.abs(W.x);
+    return { l: this.local2world(new THREE.Vector3(x + r * 0.8, W.y + r * 0.3, W.z - 0.05)), r: this.local2world(new THREE.Vector3(x - r * 0.8, W.y + r * 0.3, W.z - 0.05)) }; }
+  // v2.2.2 doors: 'd' = +x side (left-hand drive), 'p' = -x. k 0 closed .. 1 open (about 63 degrees, rear edge swings out)
+  setDoor(s, k) { const d = this.doors && this.doors[s]; if (!d) return; k = THREE.MathUtils.clamp(k, 0, 1); d.k = k; const e = k * k * (3 - 2 * k); d.piv.rotation.y = -this.side(s) * 1.1 * e;
+    if (!d.cut) return; d.piv.visible = k > 0; // cut-out doors: shut = drawn as part of the body (see buildDoors)
+    const oD = !!(this.doors.d && this.doors.d.cut && this.doors.d.k > 0), oP = !!(this.doors.p && this.doors.p.cut && this.doors.p.k > 0);
+    for (const t of this.doorSplit || []) t.o.geometry.setDrawRange(oD ? t.nD : 0, t.n - (oD ? t.nD : 0) - (oP ? t.nP : 0)); }
+  doorK(s) { const d = this.doors && this.doors[s]; return d ? d.k : 0; }
+  buildDoors(body) {
+    this.doors = {}; body.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(body), hw = Math.max(-bb.min.x, bb.max.x), W = body.userData.wheel;
+    let fz = Infinity, rz = -Infinity, wR = 0.36;
+    for (const o of body.children) if (/^Wheel(Front|Rear)/.test(o.name)) { const b = new THREE.Box3().setFromObject(o); wR = (b.max.y - b.min.y) / 2; if (/Front/.test(o.name)) fz = Math.min(fz, b.min.z); else rz = Math.max(rz, b.max.z); }
+    const hl = (bb.max.z - bb.min.z) / 2, S = SPECS[this.kit] || this.spec;
+    // no modelled seats (military trucks): the cab is behind the front-most side window
+    let hipZ = body.userData.hip ? body.userData.hip.z : hl * S.cab; this.cabHipZ = null;
+    if (!body.userData.hip) { let zmax = -Infinity; const q = new THREE.Vector3(); for (const o of body.children) { if (!o.isMesh || !o.userData.glass) continue; const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i).applyMatrix4(o.matrix); if (Math.abs(q.x) > hw * 0.55 && q.z > zmax) zmax = q.z; } }
+      if (zmax > -Infinity) hipZ = this.cabHipZ = zmax - 0.62; }
+    let zF = W ? W.z + 0.42 : hipZ + 0.9, zR = hipZ - 0.4;
+    if (fz < Infinity) zF = Math.min(zF, fz - 0.06); if (rz > -Infinity) zR = Math.max(zR, rz + 0.06);
+    // the roof over the front seats
+    let roof = -Infinity; const v = new THREE.Vector3();
+    for (const o of body.children) { if (!o.isMesh || o.userData.bar || o.userData.door) continue; const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i += 2) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); if (Math.abs(v.x) < hw * 0.35 && v.z < zF && v.z > zR && v.y > roof) roof = v.y; } }
+    if (roof === -Infinity) roof = bb.max.y * 0.92;
+    const yTop = roof - 0.07, yBot = Math.max(0.2, wR * 0.5);
+    // the body side at the door (the bounding box includes the mirrors / steps): 97th percentile of |x| at mid door height
+    const xs = []; for (const o of body.children) { if (!o.isMesh || o.userData.bar || o.userData.door) continue; const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i += 2) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); if (v.z < zF && v.z > zR && v.y > yBot + 0.15 && v.y < yTop - 0.35) xs.push(Math.abs(v.x)); } }
+    xs.sort((a, b) => a - b); const sideX = xs.length > 50 ? xs[Math.floor(xs.length * 0.97)] : hw;
+    // headroom over the driver's seat, and (no modelled wheel / seats: military trucks) the cab floor under it, by a ray straight down
+    const seatX = body.userData.hip ? Math.abs(body.userData.hip.x) : sideX * 0.42; let seatRoof = -Infinity;
+    for (const o of body.children) { if (!o.isMesh || o.userData.bar || o.userData.door) continue; const p = o.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); if (Math.abs(Math.abs(v.x) - seatX) < 0.22 && Math.abs(v.z - hipZ) < 0.3 && v.y > seatRoof) seatRoof = v.y; } }
+    if (seatRoof === -Infinity) seatRoof = roof;
+    // no modelled wheel / seats (military trucks): the driver's hips go about 0.32 m under the side window sill next to the seat
+    this.cabHipY = null;
+    if (!body.userData.hip) { let sill = Infinity; for (const o of body.children) { if (!o.isMesh || !o.userData.glass) continue; const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); if (Math.abs(v.x) > sideX * 0.6 && Math.abs(v.z - hipZ) < 0.7 && v.y < sill) sill = v.y; } }
+      if (sill < Infinity) this.cabHipY = sill - 0.32; }
+    { const hy = body.userData.hip ? body.userData.hip.y : this.cabHipY; if (hy != null && seatRoof < hy + 0.95) seatRoof = roof; } // low-poly hulls: no vertex over the seat, use the roof
+    this.doorBox = { zF, zR, yTop, yBot, hw: sideX, roof, seatRoof: seatRoof - 0.04 };
+    const mkPiv = (sg, hx, hz) => { const piv = new THREE.Group(), off = new THREE.Group(); piv.name = 'DoorPivot' + (sg > 0 ? 'D' : 'P'); piv.position.set(sg * hx, 0, hz); off.position.set(-sg * hx, 0, -hz); piv.add(off); body.add(piv); return { piv, off, k: 0 }; };
+    // modelled doors (van, ambulance): hinge them at their front edge
+    for (const o of [...body.children]) { if (!o.isMesh || !o.userData.door) continue;
+      const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), sg = c.x >= 0 ? 1 : -1, s = sg > 0 ? 'd' : 'p';
+      if (!this.doors[s]) this.doors[s] = mkPiv(sg, sg > 0 ? b.max.x : -b.min.x, b.max.z);
+      o.userData.doorPart = true; this.doors[s].off.attach(o); }
+    // otherwise cut the door out of the shell: triangles in the door box on that side move with a hinge at the front edge
+    if (zF - zR < 0.6) return;
+    // one pass per body mesh: triangles go to the driver door, the passenger door or the rest. The body keeps ALL of them, ordered
+    // [driver door | rest | passenger door], and draws the full range while the doors are shut (no extra draw calls); an opening door
+    // trims its block off the draw range and shows its own hinged copy instead.
+    const c = new THREE.Vector3(), a = new THREE.Vector3(), b2 = new THREE.Vector3(), want = { d: !this.doors.d, p: !this.doors.p };
+    this.doorSplit = [];
+    for (const o of [...body.children]) { if (!o.isMesh || o.userData.bar || o.userData.head || o.userData.tail || o.userData.doorPart) continue;
+      const geo = o.geometry, p = geo.attributes.position, ix = geo.index ? geo.index.array : null, n = ix ? ix.length : p.count, L = { d: [], p: [] }, rest = [];
+      for (let i = 0; i < n; i += 3) { const i0 = ix ? ix[i] : i, i1 = ix ? ix[i + 1] : i + 1, i2 = ix ? ix[i + 2] : i + 2;
+        c.fromBufferAttribute(p, i0); a.fromBufferAttribute(p, i1); b2.fromBufferAttribute(p, i2); c.add(a).add(b2).multiplyScalar(1 / 3).applyMatrix4(o.matrix);
+        let to = rest;
+        if (c.z < zF && c.z > zR && c.y < yTop && c.y > yBot) { const xin = sideX - 0.22 - 0.22 * THREE.MathUtils.clamp((c.y - (yTop - 0.45)) / 0.45, 0, 1);
+          // side glass sits inboard of the skin (police SUV ~0.2 m): let the door's side window go with the door, but not the windscreen / roof glass
+          const xi = o.userData.glass && c.y < roof - 0.1 ? Math.max(xin - 0.3, sideX * 0.55) : xin;
+          if (want.d && c.x > xi) to = L.d; else if (want.p && -c.x > xi) to = L.p; }
+        to.push(i0, i1, i2); }
+      if (!L.d.length && !L.p.length) continue;
+      const mk = (list) => { const g2 = new THREE.BufferGeometry(); for (const k in geo.attributes) g2.setAttribute(k, geo.attributes[k]); g2.setIndex(list); g2.boundingSphere = geo.boundingSphere; return g2; };
+      o.geometry = mk([...L.d, ...rest, ...L.p]); o.userData.ownGeo = true; this.doorSplit.push({ o, nD: L.d.length, nP: L.p.length, n: n });
+      for (const [s, sg] of [['d', 1], ['p', -1]]) { if (!L[s].length) continue;
+        const m = new THREE.Mesh(mk(L[s]), o.material); m.name = o.name + ' (door)'; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+        Object.assign(m.userData, o.userData); m.userData.doorPart = true; m.userData.ownGeo = true;
+        // the cut-out's inner door card ('Skin') faces the cabin and is near black: the open door shows it from behind, so use a dark-grey door-trim tint
+        if (/^skin/i.test(o.material.name)) { const tm = o.material.clone(); tm.color.set('#4a4d52'); tm.name = o.material.name + '_DoorTrim'; m.material = tm; }
+        if (!this.doors[s]) { this.doors[s] = mkPiv(sg, sideX, zF); this.doors[s].cut = true; } this.doors[s].off.add(m); } }
+  }
   rectDist(p) {
     const d = new THREE.Vector3(p.x - this.pos.x, 0, p.z - this.pos.z), f = this.fwd(), r = this.right();
     const lf = Math.abs(d.dot(f)) - this.hl, lr = Math.abs(d.dot(r)) - this.hw;
@@ -366,25 +457,33 @@ export class Vehicles {
   isMe(who) { const mp = this.g.mp; return who === 'local' || (mp && mp.active && who === mp.myId); }
   enterLocal(v, animate = true, seat = null) {
     const g = this.g, p = g.player; seat = seat || (this.isMe(v.passenger) ? 'p' : 'd'); p.vehicle = v; p.seat = seat; p.crouchToggle = false; p.aiming = false; p.reloading = 0; p.healT = 0;
-    p.yaw = v.yaw + Math.PI; p.pitch = -0.12; g.camBack = seat === 'd' ? 6 : 0.6;
+    // v2.2.2: the chase cam settles three-quarter on the driver's side so you see yourself at the wheel (the rear bench hides him from straight behind); it swings behind once you drive off
+    p.yaw = v.yaw + Math.PI - (seat === 'd' ? 0.85 : 0); p.pitch = -0.12; g.camBack = seat === 'd' ? 6 : 0.6;
     document.body.classList.toggle('driving', seat === 'd'); document.body.classList.toggle('riding', seat === 'p'); g.sfx.ui('press'); if (seat === 'd') this.startEngine(); g.touch && g.touch.reset();
     g.hud.toast && g.hud.toast(v.name);
     const c = p.c; c.ikTarget = 0; c.upperTarget = 0;
     if (!animate || p.dead) { p.vehTrans = null; this.poseDriver(c, v); return; }
-    // walk to the driver's door, then climb in and turn to face forward (camera blends to the chase view)
-    const from = p.pos.clone(), door = v.doorPos(seat); door.y = from.y;
-    const a = THREE.MathUtils.clamp(from.distanceTo(door) / 3.2, 0.12, 0.55);
-    p.vehTrans = { dir: 'in', v, t: 0, a, dur: a + 0.6, from, door, camP: g.camera.position.clone(), camQ: g.camera.quaternion.clone() };
+    // v2.2.2 enter: walk to the door on the side you are on, the door swings open, step into the opening, sit down into the seat
+    // (crossfade to the seated pose; from the far side he slides across), the door closes. About 1.4-1.8 s; E / throttle skips it.
+    const from = p.pos.clone(), sg = new THREE.Vector3().subVectors(from, v.pos).dot(v.right()) >= 0 ? 1 : -1;
+    const tr = { dir: 'in', v, t: 0, door: sg > 0 ? 'd' : 'p', sg, from, camP: g.camera.position.clone(), camQ: g.camera.quaternion.clone() };
+    const P1 = this.doorPath(v, sg, 0.5, -0.62), dist = from.distanceTo(P1);
+    tr.a = THREE.MathUtils.clamp(dist / 3.4, 0.15, 0.5); tr.dur = tr.a + 1.3;
+    c.seatYaw = null; c.seatHip = null; c.grip = null;
+    p.vehTrans = tr;
   }
-  // the seated driver: crouched pose sitting in the cab, gun stowed, facing forward
+  // a point beside the door opening on side sg (+1 = +x), lateral gap off the body side, dz along the car from the hip point (ground level)
+  doorPath(v, sg, gap, dz) { const h = v.seatHipLocal(sg > 0 ? 'd' : 'p'); const l = new THREE.Vector3(sg * ((v.doorBox ? v.doorBox.hw : v.hw) + gap), 0, h.z + dz); const w = v.local2world(l); w.y = v.pos.y; return w; }
+  // the seated occupant: hips on the seat's H-point, driver's hands on the wheel, passenger's legs forward while he aims out of the window
   poseDriver(c, v, seat = null) {
     seat = seat || (c === this.g.player.c ? this.g.player.seat : null) || 'd';
-    c.root.visible = true; c.root.position.copy(seat === 'p' ? v.passengerSeat() : v.driverSeat()); c.aimPitch = 0;
-    if (seat === 'p') { if (c !== this.g.player.c) c.play('idle crouching aiming', { fade: 0.25 }); if (c.gun) c.gun.visible = true; c.ikTarget = 1; return; } // the passenger aims (player.js)
-    c.yaw = v.yaw + Math.PI; c.upperTarget = 0; c.ikTarget = 0;
-    c.play('idle crouching', { fade: 0.25 }); if (c.gun) c.gun.visible = false;
-    c.root.visible = false; // the driver sits inside the closed cabin (the real car body would clip him otherwise)
+    c.root.visible = true; c.seatHip = v.seatHip(seat);
+    if (seat === 'p') { c.seatYaw = v.yaw + Math.PI; c.grip = null; if (c !== this.g.player.c) { c.sitClip = 'sit ride aim'; c.play('sit ride aim', { fade: 0.25 }); } if (c.gun) c.gun.visible = true; c.ikTarget = 1; return; } // the passenger aims (player.js)
+    c.seatYaw = null; c.yaw = v.yaw + Math.PI; c.upperTarget = 0; c.ikTarget = 0; c.aimPitch = 0;
+    c.sitClip = 'sit drive'; c.play('sit drive', { fade: 0.3 }); if (c.gun) c.gun.visible = false;
+    c.grip = v.gripPoints();
   }
+  unseat(c) { c.seatHip = null; c.seatYaw = null; c.grip = null; }
   exitSpot(v) {
     const g = this.g;
     // step out on the driver's side, else the other side, else behind / in front
@@ -401,30 +500,46 @@ export class Vehicles {
     const g = this.g, p = g.player; if (!p.vehicle) { if (p.vehTrans && !animate) this.finishTrans(); return; }
     const v = p.vehicle; p.vehicle = null; document.body.classList.remove('driving', 'riding'); this.stopEngine();
     const spot = this.exitSpot(v);
-    if (animate && !p.dead) { // climb out to the door, then step clear
-      const seat = p.seat === 'p' ? v.passengerSeat() : v.driverSeat(), door = spot.clone();
-      p.vehTrans = { dir: 'out', v, t: 0, a: 0.45, dur: 0.8, from: seat, door, spot, camP: g.camera.position.clone(), camQ: g.camera.quaternion.clone() };
-      p.pos.copy(seat); p.vel.set(0, 0, 0); g.camBack = 0.6; return;
+    if (animate && !p.dead) { // v2.2.2 exit: the door opens, he climbs out beside the opening, steps clear, the door closes (about 1.2 s; E or moving skips)
+      const sg = new THREE.Vector3().subVectors(spot, v.pos).dot(v.right()) >= 0 ? 1 : -1;
+      p.vehTrans = { dir: 'out', v, t: 0, door: sg > 0 ? 'd' : 'p', sg, spot, seat: p.seat, dur: 1.2, camP: g.camera.position.clone(), camQ: g.camera.quaternion.clone() };
+      p.pos.copy(p.seat === 'p' ? v.passengerSeat() : v.driverSeat()); p.vel.set(0, 0, 0); g.camBack = 0.6; return;
     }
-    p.vehTrans = null; p.pos.copy(spot); p.vel.set(0, 0, 0); p.c.root.visible = !p.dead; p.c.root.position.copy(spot); this.restoreGun();
+    p.vehTrans = null; this.unseat(p.c); v.setDoor('d', 0); v.setDoor('p', 0); p.pos.copy(spot); p.vel.set(0, 0, 0); p.c.root.visible = !p.dead; p.c.root.position.copy(spot); this.restoreGun();
   }
   restoreGun() { const c = this.g.player.c; if (c.gun) c.gun.visible = true; c.ikTarget = 1; }
-  finishTrans() { const p = this.g.player, tr = p.vehTrans; p.vehTrans = null; if (!tr) return; if (tr.dir === 'in' && p.vehicle) this.poseDriver(p.c, p.vehicle); else { p.pos.copy(tr.spot || tr.door); p.c.root.position.copy(p.pos); this.restoreGun(); p.c.play('idle', { fade: 0.25 }); } }
+  finishTrans() { const p = this.g.player, tr = p.vehTrans; p.vehTrans = null; if (!tr) return; tr.v.setDoor(tr.door, 0);
+    if (tr.dir === 'in' && p.vehicle) this.poseDriver(p.c, p.vehicle);
+    else { this.unseat(p.c); p.pos.copy(tr.spot || p.pos); p.c.root.position.copy(p.pos); p.c.yaw = p.yaw; this.restoreGun(); p.c.play('idle', { fade: 0.25 }); } }
   // animated enter / exit step (runs before the player update)
   transStep(dt) {
-    const g = this.g, p = g.player, tr = p.vehTrans, c = p.c, v = tr.v; tr.t += dt;
-    const face = (d) => { if (d.lengthSq() > 1e-4) return Math.atan2(-d.x, -d.z); return c.yaw; };
+    const g = this.g, p = g.player, tr = p.vehTrans, c = p.c, v = tr.v; tr.t += dt; const t = tr.t;
+    const face = (d) => (d.lengthSq() > 1e-4 ? Math.atan2(-d.x, -d.z) : c.yaw);
     const lerpAng = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
-    const ease = (k) => k * k * (3 - 2 * k), ps = p.seat === 'p', seat = ps ? v.passengerSeat() : v.driverSeat(), sideR = () => ps ? v.right().negate() : v.right();
+    const ease = (k) => { k = THREE.MathUtils.clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+    const seat = tr.dir === 'in' ? p.seat : tr.seat, fwdYaw = v.yaw + Math.PI;
+    const P1 = this.doorPath(v, tr.sg, 0.5, -0.62), P2 = this.doorPath(v, tr.sg, 0.24, -0.04);
+    const hip = v.seatHip(seat), off = (c.f.sitHip['sit drive'] || new THREE.Vector3(0, 0.6, 0)).clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, fwdYaw), seatRoot = hip.clone().sub(off);
+    const S = (a, b) => ease((t - a) / (b - a));
+    c.seatHip = null; c.seatYaw = null;
     if (tr.dir === 'in') {
-      if (tr.t < tr.a) { const k = tr.t / tr.a; p.pos.copy(tr.from).lerp(tr.door, k); c.yaw = lerpAng(c.yaw, face(tr.door.clone().sub(tr.from)), Math.min(1, dt * 14)); c.play('walk forward', { fade: 0.15 }); }
-      else { const k = ease(Math.min(1, (tr.t - tr.a) / (tr.dur - tr.a))); p.pos.copy(tr.door).lerp(seat, k); c.yaw = lerpAng(face(sideR().negate()), v.yaw + Math.PI, Math.min(1, k * 1.6)); c.play('idle crouching', { fade: 0.22 }); if (k > 0.25 && c.gun) c.gun.visible = false; }
+      const a = tr.a;
+      v.setDoor(tr.door, t < a + 0.95 ? (t - (a - 0.1)) / 0.34 : 1 - (t - (a + 0.95)) / 0.33);
+      if (t < a) { const k = t / a; p.pos.copy(tr.from).lerp(P1, k); c.yaw = lerpAng(c.yaw, face(P1.clone().sub(tr.from)), Math.min(1, dt * 14)); c.play('walk forward', { fade: 0.15 }); c.root.position.copy(p.pos); }
+      else if (t < a + 0.35) { const k = S(a, a + 0.35); p.pos.copy(P1).lerp(P2, k); c.yaw = lerpAng(c.yaw, fwdYaw, Math.min(1, dt * 12)); c.play('walk forward', { fade: 0.15, timeScale: 0.8 }); c.root.position.copy(p.pos); }
+      else { const k = S(a + 0.35, a + 0.95); c.sitClip = seat === 'p' ? 'sit ride' : 'sit drive'; c.play(c.sitClip, { fade: 0.45 }); c.yaw = lerpAng(c.yaw, fwdYaw, Math.min(1, dt * 12));
+        const lift = Math.sin(Math.PI * k) * 0.08; c.root.position.copy(P2).lerp(seatRoot, k); c.root.position.y += lift; p.pos.copy(c.root.position);
+        if (k > 0.15 && c.gun && seat !== 'p') c.gun.visible = false;
+        if (k > 0.5 && seat !== 'p') c.grip = v.gripPoints(); }
     } else {
-      if (tr.t < tr.a) { const k = ease(tr.t / tr.a); const door = v.doorPos(p.seat); door.y = tr.spot.y; p.pos.copy(seat).lerp(door, k); c.yaw = lerpAng(v.yaw + Math.PI, face(sideR()), Math.min(1, k * 1.5)); c.play('idle crouching', { fade: 0.2 }); }
-      else { const k = Math.min(1, (tr.t - tr.a) / (tr.dur - tr.a)); const door = v.doorPos(p.seat); door.y = tr.spot.y; p.pos.copy(door).lerp(tr.spot, k); c.play('walk forward', { fade: 0.2 }); if (c.gun) c.gun.visible = true; }
+      v.setDoor(tr.door, t < 0.85 ? t / 0.3 : 1 - (t - 0.85) / 0.33);
+      const spot = tr.spot; spot.y = v.pos.y + (spot.y - v.pos.y);
+      if (t < 0.15) { c.yaw = fwdYaw; c.sitClip = seat === 'p' ? 'sit ride' : 'sit drive'; c.play(c.sitClip, { fade: 0.2 }); c.root.position.copy(seatRoot); p.pos.copy(seatRoot); }
+      else if (t < 0.75) { const k = S(0.15, 0.75); c.grip = null; c.play('idle', { fade: 0.45 }); c.yaw = fwdYaw; const lift = Math.sin(Math.PI * k) * 0.08; c.root.position.copy(seatRoot).lerp(P2, k); c.root.position.y += lift; p.pos.copy(c.root.position); if (k > 0.6 && c.gun) c.gun.visible = true; }
+      else { const k = S(0.75, 1.05); const d = spot.clone().sub(P2); p.pos.copy(P2).lerp(spot, k); if (d.lengthSq() > 0.04) { c.yaw = lerpAng(c.yaw, face(d), Math.min(1, dt * 12)); c.play('walk forward', { fade: 0.15 }); } else c.play('idle', { fade: 0.2 }); c.root.position.copy(p.pos); if (c.gun) c.gun.visible = true; }
     }
-    c.root.visible = true; c.root.position.copy(p.pos); p.vel.set(0, 0, 0);
-    if (tr.t >= tr.dur) this.finishTrans();
+    c.root.visible = true; p.vel.set(0, 0, 0);
+    if (t >= tr.dur) this.finishTrans();
   }
   eject(v, exploded = false) { // the driver
     const who = v.driver; if (who == null) return; v.driver = null; v.input = { th: 0, st: 0, hb: 0 };
@@ -440,7 +555,10 @@ export class Vehicles {
   }
   update(dt, inp) {
     const g = this.g, p = g.player, mp = g.mp, mpOn = mp && mp.active, client = mpOn && !mp.isHost;
-    if (inp.usePressed) { inp.usePressed = false; if (!p.dead) this.use(); }
+    if (inp.usePressed) { inp.usePressed = false; if (p.vehTrans) this.finishTrans(); else if (!p.dead) this.use(); } // v2.2.2: E / USE during the enter / exit animation skips it
+    if (p.vehTrans && p.vehTrans.t > 0.3) { const tr = p.vehTrans; // never trap the player: throttle (entering) or moving (leaving) ends the animation
+      if (tr.dir === 'in' && p.seat !== 'p') { const ip = this.driverInput(inp); if (ip.th || ip.st) this.finishTrans(); }
+      else if (tr.dir === 'out') { const k = inp.keys, j = inp.joy; if (k.KeyW || k.KeyA || k.KeyS || k.KeyD || k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight || (j && j.active && Math.hypot(j.x, j.y) > 0.3)) this.finishTrans(); } }
     if (inp.seatPressed) { inp.seatPressed = false; if (p.vehicle && !p.vehTrans && !p.dead) { if (client) mp.net.broadcast({ t: 'vs' }); else this.switchSeat(p.vehicle, mpOn ? mp.myId : 'local'); } }
     if (p.vehicle && p.dead) this.ejectWho(p.vehicle, mpOn ? mp.myId : 'local');
     if (p.vehTrans && p.dead) this.finishTrans();

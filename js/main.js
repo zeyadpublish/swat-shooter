@@ -625,7 +625,7 @@ class Game {
       if (e.code === 'KeyX' && !e.repeat) this.input.seatPressed = true;
       if (e.code === 'KeyG' && !e.repeat) this.input.grenadePressed = true;
       if (e.code === 'KeyZ' && !e.repeat) this.input.c4Pressed = true;
-      if (e.code === 'KeyV' && !e.repeat && this.player.vehicle) this.driveCamFar = !this.driveCamFar;
+      if (e.code === 'KeyV' && !e.repeat && this.player.vehicle) this.cycleDriveCam();
       if (e.code === 'KeyC' && !e.repeat) this.player.crouchToggle = !this.player.crouchToggle;
       if (e.code === 'KeyV' && !e.repeat) this.shoulder *= -1;
       if (e.code === 'KeyQ' && !e.repeat) this.player.lastWeapon();
@@ -887,6 +887,7 @@ class Game {
     if (this.sfx.ambientEvents && this.state === 'playing') this.sfx.ambientEvents(dt, { map: this.world.mapId, inMission: !!(this.campaign && this.campaign.cur), squad: !!(this.squad && this.squad.alive().length) });
   }
   // v1.5: blend the camera from where it was when climbing into / out of a vehicle
+  cycleDriveCam() { if (this.driveCamClose) { this.driveCamClose = false; this.driveCamFar = true; } else if (this.driveCamFar) this.driveCamFar = false; else this.driveCamClose = true; } // v2.2.2 V / CAM: normal, close, far
   updateCamera(dt) {
     this.updateCamera0(dt); const tr = this.player && this.player.vehTrans; if (!tr || !tr.camP || this.state === 'menu') return;
     const cam = this.camera, k0 = Math.min(1, tr.t / tr.dur), k = k0 * k0 * (3 - 2 * k0);
@@ -909,8 +910,8 @@ class Game {
     if (p.vehicle && !p.dead && p.seat !== 'p') { // third-person chase camera around the vehicle (mouse / right thumb orbits, swings back behind when driving)
       const v = p.vehicle, pitch = THREE.MathUtils.clamp(p.pitch, -0.7, 0.35), yaw = p.yaw;
       const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-      const pivot = v.pos.clone(); pivot.y += v.h + 0.15;
-      const back = (this.driveCamFar ? 8.5 : 5.4) + Math.min(2, Math.abs(v.speed) * 0.08);
+      const close = !!this.driveCamClose && !this.driveCamFar, pivot = v.pos.clone(); pivot.y += close ? v.h * 0.8 : v.h + 0.15; // close: about window height, you see yourself at the wheel
+      const back = (this.driveCamFar ? 8.5 : close ? 2.1 + v.hl * 0.25 : 5.4) + Math.min(2, Math.abs(v.speed) * (close ? 0.03 : 0.08));
       const boxes = this.world.boxes.filter(b => b.owner !== v);
       const bh = raycastBoxes(boxes, pivot, dir.clone().negate(), back + 0.3);
       const want = bh ? Math.max(1.2, bh.t - 0.3) : back;
@@ -919,7 +920,7 @@ class Game {
       cam.rotation.set(pitch - 0.12, yaw, 0, 'YXZ');
       if (this.shake > 0) { cam.rotation.x += (Math.random() - 0.5) * this.shake * 0.004; cam.rotation.y += (Math.random() - 0.5) * this.shake * 0.004; this.shake = Math.max(0, this.shake - dt * 6); }
       const fov = this.settings.fov + Math.min(8, Math.abs(v.speed) * 0.4); cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix();
-      p.c.root.visible = !!p.vehTrans; this.aimT = 0; return;
+      p.c.root.visible = true; this.aimT = 0; return; // v2.2.2: the driver is shown in his seat (was hidden since v2.0)
     }
     this.aimT += ((p.aiming && !p.dead ? 1 : 0) - this.aimT) * Math.min(1, dt * 12);
     this.pivotY += (p.eyeHeight - this.pivotY) * Math.min(1, dt * 10);
@@ -933,7 +934,7 @@ class Game {
     if (p.heliSeat && !p.dead) back = Math.max(0.3, 0.62 * Math.cos(p.pitch)); // v2.2 door gunner: the camera sits in the cabin, behind the operator (the hull is single sided, so it is see-through from inside)
     let shoulder = pivot.clone().addScaledVector(right, side); shoulder.y += 0.1;
     const sd = shoulder.clone().sub(pivot); const sl = sd.length(); sd.normalize();
-    const cb = p.vehicle ? this.world.boxes.filter(b => b.owner !== p.vehicle) : this.world.boxes; // passenger: ignore our own car
+    const ownV = p.vehicle || (p.vehTrans && p.vehTrans.v), cb = ownV ? this.world.boxes.filter(b => b.owner !== ownV) : this.world.boxes; // passenger / climbing out: ignore our own car
     const sh = raycastBoxes(cb, pivot, sd, sl + 0.2); if (sh) shoulder = pivot.clone().addScaledVector(sd, Math.max(0, sh.t - 0.2));
     const bh = raycastBoxes(cb, shoulder, dir.clone().negate(), back + 0.25);
     let wantBack = bh ? Math.max(0.3, bh.t - 0.25) : back;
@@ -949,7 +950,7 @@ class Game {
     if (scoped && this.aimT > 0.85) cam.fov = fov; // snap into the scope
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix();
     // hide the player model if the camera is inside it
-    p.c.root.visible = (this.camBack > 0.45 || p.dead) && !(scoped && this.aimT > 0.85);
+    p.c.root.visible = (this.camBack > 0.45 || p.dead || !!p.vehTrans) && !(scoped && this.aimT > 0.85); // v2.2.2: always shown while climbing in / out
   }
   // test helpers (headless verification)
   sim(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) { if (this.state === 'playing' || this.state === 'gameover') this.updateGame(dt); this.updateCamera(dt); this.fx.update(dt); if (this.state === 'playing') this.hud.update(dt); } }

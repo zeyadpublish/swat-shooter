@@ -147,7 +147,7 @@ export class TouchControls {
     this.inp.drive = { l: false, r: false, gas: false, brake: false };
     for (const [id, key] of [['tSteerL', 'l'], ['tSteerR', 'r'], ['tGas', 'gas'], ['tBrake', 'brake']]) btn($(id), () => { this.inp.drive[key] = true; }, () => { this.inp.drive[key] = false; });
     btn($('tHorn'), () => { this.g.hornKey ? this.g.hornKey() : this.g.sfx.horn && this.g.sfx.horn(); });
-    btn($('tCam'), () => { this.g.driveCamFar = !this.g.driveCamFar; $('tCam').classList.toggle('on', !!this.g.driveCamFar); });
+    btn($('tCam'), () => { this.g.cycleDriveCam(); $('tCam').classList.toggle('on', !!(this.g.driveCamFar || this.g.driveCamClose)); }); // v2.2.2: normal -> close (see the driver) -> far
     // ammo panel: tap a weapon slot to switch, swipe left/right to cycle, tap elsewhere for the next weapon
     const ab = $('ammobox'); let sw = null;
     ab.addEventListener('touchstart', (e) => {

@@ -60,7 +60,7 @@ class Puppet {
     if (st.a) c.play(st.a, { fade: 0.2, once: ONCE.test(st.a), sync: LOCO.test(st.a) && LOCO.test(c.currentName), timeScale: st.ts || 1 });
     c.root.position.copy(this.pos);
     if (st.f & 16) { const v = this.mp.vehicleOf(this.id); if (v) { this.mp.g.vehicles.poseDriver(c, v, v.passenger === this.id ? 'p' : 'd'); this.wasDriving = true; } else c.root.visible = false; } // driving: seated in the cab
-    else if (this.wasDriving) { this.wasDriving = false; if (c.gun) c.gun.visible = true; c.ikTarget = 1; }
+    else if (this.wasDriving) { this.wasDriving = false; c.seatHip = null; c.seatYaw = null; c.grip = null; if (c.gun) c.gun.visible = true; c.ikTarget = 1; }
     c.update(dt);
     // footsteps
     if (LOCO.test(c.currentName) && this.mp.g.player.pos.distanceTo(this.pos) < 24) {

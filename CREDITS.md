@@ -3,6 +3,9 @@
 Almost everything below is **CC0 (public domain), MIT or SIL OFL**. The one exception is the v2.0 vehicle pack, which is **CC BY 4.0 and requires the credit line given below**. Nothing from Sketchfab or any site that needs a login is used.
 
 
+## v2.2.2 additions
+No new assets: the seated driving / riding poses are generated in code from the existing Mixamo idle clips (`js/character.js`), and the opening doors are cut from the existing vehicle meshes (`js/vehicle.js`).
+
 ## v2.2.1 additions
 The 13 vinish.dev vehicles (CC BY 4.0, credit line below) were rebuilt from the original files with proper textures for phones (`tools/v221cars.mjs`: decimated with meshoptimizer, wheels simplified with normals preserved, liveries and tyre normal maps kept, other textures baked to colour, webp re-encode). No new assets or licences.
 

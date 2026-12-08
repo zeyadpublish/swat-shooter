@@ -25,6 +25,7 @@ export class Player {
     this.crouch = false; this.crouchToggle = false; this.aiming = false; this.grounded = true; this.airTime = 0; this.jumpPhase = null; this.landTimer = 0;
     this.lastHurt = -99; this.dead = false; this.deadTime = 0; this.fireRecent = 0; this.turning = null; this.recoil = 0; this.moving = false; this.sprint = false;
     this.shots = 0; this.hits = 0; this.headshots = 0; this.emptyClicked = false; this.lastPhase = 0; this.healT = 0; this.healAcc = 0; this.vehTrans = null; if (this.c.showMedkit) this.c.showMedkit(false);
+    this.c.seatHip = null; this.c.seatYaw = null; this.c.grip = null; // v2.2.2 not seated
     this.c.root.position.copy(this.pos); this.c.aimPitch = 0; this.c.gun.visible = true;
     this.c.play('idle', { fade: 0 });
   }
@@ -137,7 +138,10 @@ export class Player {
       this.c.play(name, { fade: 0.15, once: true }); this.turning = { dir, t: this.c.f.clips[name].duration - 0.02 };
     }
     // ---- animation state
-    if (pass) this.c.play(this.aiming || this.fireRecent > 0 || this.reloading > 0 ? 'idle crouching aiming' : 'idle crouching', { fade: 0.25 });
+    if (pass && this.vehicle) { // v2.2.2 car passenger: seated (legs forward in the seat), upper body turns to aim out of the window
+      const v = this.vehicle, nm = this.aiming || this.fireRecent > 0 || this.reloading > 0 ? 'sit ride aim' : 'sit ride'; this.c.sitClip = nm; this.c.play(nm, { fade: 0.25 });
+      this.c.seatYaw = v.yaw + Math.PI; this.c.seatHip = v.seatHip('p'); this.c.grip = null; }
+    else if (pass) this.c.play(this.aiming || this.fireRecent > 0 || this.reloading > 0 ? 'idle crouching aiming' : 'idle crouching', { fade: 0.25 });
     else if (this.grounded && !this.turning && !(this.landTimer > 0 && (!this.moving || this.landTimer > 0.3))) {
       if (this.moving) {
         const fl = new THREE.Vector3(this.vel.x, 0, this.vel.z);
@@ -198,7 +202,7 @@ export class Player {
     const rec = Math.min(this.recoil, dt * 0.35); this.pitch -= rec; this.recoil -= rec;
     // regen
     if (g.time - this.lastHurt > 5 && this.health < 100) this.health = Math.min(100, this.health + 14 * dt);
-    this.c.root.position.copy(pass && this.vehicle ? this.vehicle.passengerSeat() : this.pos);
+    if (!(pass && this.vehicle)) this.c.root.position.copy(this.pos); // (the seated passenger is placed by his hip point in Character.update)
     // support hand leaves the handguard for reloads, weapon swaps and medkits
     const rt = this.reloading > 0 ? (W.reload - this.reloading) / W.reload : -1;
     this.c.ikTarget = (rt > 0.08 && rt < 0.9) || this.switching || this.healT > 0 ? 0 : 1;
