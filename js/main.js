@@ -19,7 +19,7 @@ import { MAPS, MAP_BY_ID } from './maps.js';
 import { Campaign } from './campaign.js';
 import { raycastBoxes } from './physics.js';
 import { CharacterFactory, ENEMY_LOOKS, enemyLook, RIGS } from './character.js';
-import { Killcam } from './killcam.js'; import { Phone } from './phone.js'; import { TimeOfDay } from './tod.js'; import { Route } from './route.js'; import { Squad } from './squad.js'; import { Night } from './night.js'; import { Weather } from './weather.js'; import { Helicopter, EnemyHeli } from './heli.js'; import { SquadRadial } from './radial.js'; import { PhotoMode } from './photo.js'; import { Radio } from './radio.js'; import { Attachments } from './attach.js';
+import { Killcam } from './killcam.js'; import { Phone } from './phone.js'; import { TimeOfDay } from './tod.js'; import { Route } from './route.js'; import { Squad } from './squad.js'; import { Night } from './night.js'; import { Weather } from './weather.js'; import { Helicopter, EnemyHeli } from './heli.js'; import { SquadRadial } from './radial.js'; import { PhotoMode, PhotoShader, setPhotoPass, FILTERS as PHOTO_FILTERS } from './photo.js'; import { Radio } from './radio.js'; import { Attachments } from './attach.js';
 import { FX } from './fx.js';
 import { Vehicles } from './vehicle.js';
 import { Destruct } from './destruct.js';
@@ -310,10 +310,18 @@ class Game {
     const st = this.settings; st.name = cleanName(st.name) || 'Operator'; migrateSettings(st, saved);
     // first run of v1.6: phones start on the MED preset (old 'mobile' quality), laptops on HIGH; the photo defaults are kept otherwise
     if (fresh && saved.quality) { const m = { low: 'low', mobile: 'med', medium: 'med', high: 'high', ultra: 'ultra' }[saved.quality]; if (m) { Object.assign(st, GFX_PRESETS[m]); st.gPreset = m; } }
+    // v2.2.1: iPhones (Safari reports 4 cores and no deviceMemory, so they always landed on LOW: flat shell city, 937x432) start on an iPhone
+    // HIGH profile when the screen says iPhone X or newer (3x, >= 375 pt): full city + iOS caps, FXAA instead of SMAA, no AO, dynamic resolution on.
+    const iphoneHi = IOS_WEB && (devicePixelRatio || 1) >= 3 && Math.min(screen.width, screen.height) >= 375, IPH = { ...GFX_PRESETS.high, aa: 'fxaa', ao: false, shadowQ: 'medium', dynRes: true, gPreset: 'custom' };
+    let crashed0 = false; try { crashed0 = !!localStorage.getItem(BOOT_KEY); } catch (e) {}
+    if (fresh && MOBILE && IOS_WEB && !crashed0) { Object.assign(st, iphoneHi ? IPH : { ...GFX_PRESETS.med, gPreset: 'med', dynRes: true }); st.v221 = 1; }
+    else if (!st.v221 && MOBILE && IOS_WEB && !crashed0 && !params.get('quality') && st.gPreset === 'low' && st.texQ === 'low') { Object.assign(st, iphoneHi ? IPH : { ...GFX_PRESETS.med, gPreset: 'med', dynRes: true }); st.v221 = 1; this.iosRaised = true; }
+    if (!st.v221) st.v221 = 1; const iosPicked = fresh && MOBILE && IOS_WEB && !crashed0;
+    if (iosPicked || (fresh && saved.quality)) { /* chosen above */ }
     else if (fresh && MOBILE) { const strong = (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 4) >= 8, m = strong ? 'med' : 'low'; Object.assign(st, GFX_PRESETS[m]); st.gPreset = m; st.dynRes = true; } // v1.8: phones start on LOW (MED on 8-core / 8 GB), with dynamic resolution
     if (fresh || !saved.v18) { st.v18 = 1; if (MOBILE && saved.gPreset === 'med' && !((navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 4) >= 8)) { Object.assign(st, GFX_PRESETS.low); st.gPreset = 'low'; st.dynRes = true; } }
     // v1.8.1: High / Ultra never start with dynamic resolution (it dropped Zeyad's ULTRA phone to 639 x 295); the asset set follows the tier
-    if (!saved.v181) { st.v181 = 1; if (isHiTier(tierOfTexQ(st.texQ))) st.dynRes = false; }
+    if (!saved.v181) { st.v181 = 1; if (isHiTier(tierOfTexQ(st.texQ)) && !iosPicked && !this.iosRaised) st.dynRes = false; } // (the v2.2.1 iPhone profile keeps dynamic resolution: floor 75 % of the raised cap)
     if (!PRIMARIES.includes(st.primary)) st.primary = 'm4a1'; if (!SECONDARIES.includes(st.secondary) || st.secondary === st.primary) st.secondary = 'pistol';
     if (!localStorage.getItem('swat-settings')) localStorage.setItem('swat-settings', JSON.stringify(st));
     // v1.8.2 crash-loop guard: a 'booting' flag is set while assets load and a map first renders; if it is still there on the
@@ -399,7 +407,7 @@ class Game {
     this.renderer.compile(this.scene, this.camera);
     this.ui.progress(1, 'Ready'); this.ui.loaded(); this.state = 'menu'; this.menuPose(); this.showScreen('menu');
     this.renderer.setAnimationLoop(() => this.frame());
-    window.__ready = true; if (this.crashLowered) this.notice('Graphics lowered after a crash (set to LOW). You can raise them again in Settings.');
+    window.__ready = true; if (this.crashLowered) this.notice('Graphics lowered after a crash (set to LOW). You can raise them again in Settings.'); else if (this.iosRaised) this.notice('iPhone graphics raised (full city, sharper textures, higher resolution). If it stutters, pick LOW in Settings.');
     // invite link: ?room=CODE opens the multiplayer screen and joins straight away
     const room = params.get('room');
     if (room) { $('btnMP').click(); $('joinCode').value = room.toUpperCase().slice(0, 5); this.mp.join(room); }
@@ -429,6 +437,7 @@ class Game {
     else if (aa === 'taa') c.addPass(new SMAAPass(innerWidth, innerHeight)); // WebGL has no real TAA: SMAA stands in (morphological AA, sharper than FXAA)
     // HDR: filmic ACES tone mapping; off = plain linear output
     r.toneMapping = s.hdr ? THREE.ACESFilmicToneMapping : THREE.LinearToneMapping; r.toneMappingExposure = s.hdr ? 1.0 : 0.9;
+    this.photoPass = new ShaderPass(PhotoShader); this.photoPass.enabled = false; c.addPass(this.photoPass); if (this.photoMode && this.photoMode.active) setPhotoPass(this.photoPass, PHOTO_FILTERS[this.photoMode.fi]); // v2.2.1 photo filter preview
     if (this.night) this.night.attach(c); // v2.2 night-vision pass (last, display-referred)
   }
   // quality tier moved (preset / texture quality): shadow box + light, grade pass, sun disc, decals, glass follow it live (the city / asset set needs a restart, see settings footer)
@@ -451,7 +460,7 @@ class Game {
   buildClass() { const t = this.tier; return t === 'low' ? 'low' : t === 'med' ? 'med' : 'hi'; } // low = shell city, med = lite city, hi = full city (needs the matching asset set)
   dynFloor() { const t = this.tier; return t === 'low' ? 0.5 : t === 'med' ? 0.6 : 0.75; } // v1.8.1: High / Ultra never go below 75 %
   pixelRatio() {
-    const t = this.tier, s = this.settings, cap = IOS_WEB ? (t === 'low' ? 1.1 : t === 'ultra' ? 1.5 : 1.25) : PHONE_WEB ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 1.75 : 2) : MOBILE ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 2 : 2.5) : t === 'ultra' ? 3 : t === 'low' ? 1 : 2;
+    const t = this.tier, s = this.settings, cap = IOS_WEB ? (t === 'low' ? 1.35 : t === 'med' ? 1.5 : t === 'high' ? 1.6 : 2) /* v2.2.1: was 1.1 / 1.25 / 1.25 / 1.5 (937x432 on a 2556x1179 iPhone); dynamic resolution still drops it when the frame rate falls */ : PHONE_WEB ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 1.75 : 2) : MOBILE ? (t === 'low' ? 1.1 : t === 'med' ? 1.35 : t === 'high' ? 2 : 2.5) : t === 'ultra' ? 3 : t === 'low' ? 1 : 2;
     return Math.max(0.35, Math.min(devicePixelRatio || 1, cap) * (s.renderScale || 1) * (s.dynRes ? Math.max(this.dynFloor(), this.dynScale || 1) : 1));
   }
   applyShadows() {
@@ -465,7 +474,7 @@ class Game {
   }
   // texture quality = anisotropic filtering level (the texture files are fixed per build)
   applyTextures() {
-    const max = this.renderer.capabilities.getMaxAnisotropy(), a = Math.min(max, { low: 1, medium: 2, high: 8, ultra: 16 }[this.settings.texQ] || 8);
+    const max = this.renderer.capabilities.getMaxAnisotropy(), a = Math.min(max, { low: 4, medium: 4, high: 8, ultra: 16 }[this.settings.texQ] || 8); // v2.2.1: 4x on LOW / MED too (cheap on phone GPUs, keeps walls and roads sharp at an angle)
     this.scene.traverse(o => { if (!o.material) return; for (const m of [].concat(o.material)) for (const k of ['map', 'normalMap', 'roughnessMap']) { const t = m[k]; if (t && t.anisotropy !== a) { t.anisotropy = a; const im = t.image; // not loaded yet: the loader's own upload picks the level up
         if (im && (im.width || im.data)) t.needsUpdate = true; } } });
   }
@@ -946,7 +955,7 @@ class Game {
   sim(sec, dt = 1 / 60) { for (let t = 0; t < sec; t += dt) { if (this.state === 'playing' || this.state === 'gameover') this.updateGame(dt); this.updateCamera(dt); this.fx.update(dt); if (this.state === 'playing') this.hud.update(dt); } }
   // v1.8: LOW (no AO / bloom / AA / blur, no menu DOF) renders straight to the canvas: no half-float target, no output pass
   renderFrame(dt) {
-    const s = this.settings, post = s.ao || s.bloom || s.motionBlur || (s.aa && s.aa !== 'off') || (this.dof && this.dof.enabled);
+    const s = this.settings, post = s.ao || s.bloom || s.motionBlur || (s.aa && s.aa !== 'off') || (this.dof && this.dof.enabled) || (this.photoPass && this.photoPass.enabled) || (this.night && this.night.nvg); // v2.2.1: LOW (no post chain) still gets night vision + photo filters
     const inf = this.renderer.info; inf.autoReset = false; inf.reset(); // v1.8.1: count the whole frame (every pass), not just the last full-screen pass
     if (post) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
     if (this.booting) this.bootTick();
@@ -971,7 +980,7 @@ class Game {
     if (this.state === 'playing' || this.state === 'gameover') { if (dt > 0 && !this.kcActive) this.updateGame(dt); }
     else if (this.state === 'menu') { this.time += dt; this.player.c.update(dt); }
     this.updateCamera(this.photo ? rdt : dt);
-    if (this.phone) this.phone.update(rdt); if (this.tod && this.state === 'playing') this.tod.update(dt); if (this.night) this.night.update(dt); if (this.weather && this.state === 'playing') this.weather.update(dt);
+    if (this.phone) this.phone.update(rdt); if (this.tod && this.state === 'playing') this.tod.update(dt); if (this.night) this.night.update(dt); if (this.weather && this.state === 'playing') this.weather.update(dt, rdt);
     if (this.menuSet) this.menuSet.update(dt);
     this.fx.update(dt); if (this.vis) this.vis.update();
     // keep the sun shadow frustum centred on the action
@@ -990,12 +999,12 @@ class Game {
     this.renderer.shadowMap.autoUpdate = (this.shadowEvery || 1) === 1 || this.frameN % this.shadowEvery === 0 || this.state !== 'playing';
     if (render && !this.ui.renderPreview(dt)) this.renderFrame(dt);
     // fps
-    this.fpsAcc.push(dt); if (this.fpsAcc.length > 30) this.fpsAcc.shift();
+    this.fpsAcc.push(rdt); if (this.fpsAcc.length > 30) this.fpsAcc.shift(); // v2.2.1: real frame time (the phone's slow-mo showed 500 FPS)
     const S = this.settings, f = 1 / (this.fpsAcc.reduce((a, b) => a + b, 0) / this.fpsAcc.length);
     // dynamic resolution: drop the render scale when below ~50 fps, raise it again above ~58 (or the cap)
-    if (S.dynRes && render && !this.testMode) { this.dynT = (this.dynT || 0) + dt; if (this.dynT > 1.5) { this.dynT = 0; const tgt = Math.min(57, S.fpsCap === 'max' ? 57 : +S.fpsCap - 3), d = this.dynScale || 1;
+    if (S.dynRes && render && !this.testMode) { this.dynT = (this.dynT || 0) + rdt; if (this.dynT > 1.5) { this.dynT = 0; const tgt = Math.min(57, S.fpsCap === 'max' ? 57 : +S.fpsCap - 3), d = this.dynScale || 1;
       const n = f < tgt - 8 ? Math.max(this.dynFloor(), d - 0.1) : f > tgt && d < 1 ? Math.min(1, d + 0.05) : d; if (n !== d) { this.dynScale = n; this.resize(); } } }
-    this.fpsTxT = (this.fpsTxT || 0) - dt;
+    this.fpsTxT = (this.fpsTxT || 0) - rdt;
     if (this.fpsTxT <= 0) { this.fpsTxT = 0.25;
       const ns = S.netStats, mp = this.mp && this.mp.active, parts = [];
       if (S.fps || (ns !== 'off' && this.inMatch())) parts.push(`${f.toFixed(0)} FPS`);

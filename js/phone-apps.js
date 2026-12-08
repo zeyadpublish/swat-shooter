@@ -7,7 +7,7 @@ import { WEAPON_BY_ID, PRIMARIES, SECONDARIES } from './weapons.js';
 import { OPERATORS } from './character.js';
 import { STATIONS } from './radio.js';
 import { WEATHERS } from './tod.js';
-import { PHOTO_CSS } from './photo.js';
+import { PHOTO_CSS, FILTERS } from './photo.js';
 import { ATTACH_STORE } from './attach.js';
 
 const svg = (inner) => `<svg viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
@@ -104,7 +104,7 @@ function mapApp(g, ph) {
       for (const v of g.vehicles ? g.vehicles.list : []) if (!v.dead) { const [sx, sy] = toS(v.pos.x, v.pos.z); cx.save(); cx.translate(sx, sy); cx.rotate(-v.yaw + Math.PI); cx.fillStyle = '#dfe6ee'; cx.strokeStyle = '#000'; cx.lineWidth = 2; cx.beginPath(); cx.roundRect(-4, -8, 8, 16, 2.5); cx.fill(); cx.stroke(); cx.restore(); }
       for (const it of g.pickups ? g.pickups.items : []) dot(it.pos.x, it.pos.z, 3.6, '#ffc94a');
       for (const e of g.enemies) if (!e.dead) dot(e.pos.x, e.pos.z, 5, '#ff4337', e.canSee ? 'rgba(255,67,55,.6)' : null);
-      if (g.hostages) for (const h of g.hostages.list) if (!h.dead && !h.freed) dot(h.pos.x, h.pos.z, 5, '#6ee08a'); else if (!h.dead && h.freed) dot(h.pos.x, h.pos.z, 4, '#bff2cb');
+      if (Array.isArray(g.hostages)) for (const h of g.hostages) if (!h.dead) dot(h.pos.x, h.pos.z, h.state === 'bound' ? 5 : 4, h.state === 'bound' ? '#6ee08a' : '#bff2cb'); // v2.2.1: hostages is an array (was .list -> threw every frame and froze the world while Maps was open)
       if (g.squad) for (const m of g.squad.radar()) dot(m.pos.x, m.pos.z, 5.4, '#5ea8f0');
       if (g.campaign && g.campaign.extraPoints) for (const o of g.campaign.extraPoints()) { const [sx, sy] = toS(o.x, o.z); cx.fillStyle = o.col || '#ff7a3a'; cx.strokeStyle = '#000'; cx.lineWidth = 2; cx.beginPath(); cx.arc(sx, sy, 7, 0, 7); cx.fill(); cx.stroke(); cx.fillStyle = '#000'; cx.font = '700 10px sans-serif'; cx.textAlign = 'center'; cx.fillText(o.ch || '!', sx, sy + 3.5); }
       const ob = g.campaign && g.campaign.cur && g.campaign.radarPoint(); if (ob) { const [sx, sy] = toS(ob.x, ob.z); cx.save(); cx.translate(sx, sy); cx.rotate(Math.PI / 4); cx.fillStyle = '#e4c45a'; cx.strokeStyle = '#000'; cx.lineWidth = 2.5; cx.fillRect(-8, -8, 16, 16); cx.strokeRect(-8, -8, 16, 16); cx.restore(); }
@@ -167,8 +167,9 @@ function contactsApp(g, ph) {
 // ---------- camera ----------
 function cameraApp(g, ph) {
   return { id: 'camera', name: 'Camera', icon: ICON.camera, tint: 'linear-gradient(160deg,#5b6068,#2a2d33)',
-    mount(r) { r.innerHTML = `<div class="sec">PHOTO MODE</div><div class="row"><div class="g"><b>Free camera</b><small>Freezes the world. Fly the camera, zoom, tilt, pick a filter and shoot. Photos are kept in a gallery and can be saved or downloaded.</small></div></div><button class="pill" style="width:100%;padding:.85em;font-size:1em" data-go>OPEN CAMERA</button><div class="sec">FILTERS</div><div class="chips"><span class="chip">Vivid</span><span class="chip">Noir</span><span class="chip">Sepia</span><span class="chip">Cinema</span><span class="chip">Cold</span><span class="chip">Warm</span><span class="chip">Fade</span><span class="chip">Night ops</span></div>`;
-      r.querySelector('[data-go]').onclick = () => { const pm = g.photoMode; pm.onStop = () => { ph.endPhoto(); ph.go(null); }; ph.beginPhoto(); pm.start(); }; } };
+    mount(r) { r.innerHTML = `<div class="sec">PHOTO MODE</div><div class="row"><div class="g"><b>Free camera</b><small>Freezes the world. Fly the camera, zoom, tilt, pick a filter and shoot. Photos are kept in a gallery and can be saved or downloaded.</small></div></div><button class="pill" style="width:100%;padding:.85em;font-size:1em" data-go>OPEN CAMERA</button><div class="sec">FILTERS</div><div class="chips">${FILTERS.slice(1).map((f, i) => `<button class="chip" data-f="${i + 1}">${f.name.charAt(0) + f.name.slice(1).toLowerCase()}</button>`).join('')}</div>`;
+      const go = (fi) => { const pm = g.photoMode; pm.onStop = () => { ph.endPhoto(); ph.go(null); }; ph.beginPhoto(); pm.start(); if (fi != null) pm.setFilter(fi); }; // v2.2.1: the filter chips open the camera with that filter (they were plain labels)
+      r.querySelector('[data-go]').onclick = () => go(null); r.querySelectorAll('[data-f]').forEach(b => b.onclick = () => go(+b.dataset.f)); } };
 }
 
 // ---------- radio ----------

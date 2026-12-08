@@ -118,10 +118,10 @@ body.wx-sand #wxVeil{opacity:1}body.wx-rain #wxVeil{opacity:1;background:radial-
   }
   restoreSky() { const g = this.g; if (this.skyTex && g.scene.background === this.skyTex) g.scene.background = g.hdrBg || g.scene.background; this.skyTex = null; this.sight = 1; g.wxSight = 1; }
   // ---- per frame
-  update(dt) {
-    const g = this.g; this.t += dt;
+  update(dt, rdt = dt) {
+    const g = this.g; this.t += dt; const fade = g.phoneOpen ? rdt / 1.1 : dt / 3.2; // v2.2.1: changes made in the phone fade in real time (it took ~27 s in the phone's slow-mo)
     if (Math.abs(this.k - this.target) > 0.002) {
-      this.k += Math.sign(this.target - this.k) * Math.min(Math.abs(this.target - this.k), dt / 3.2); this.accE += dt;
+      this.k += Math.sign(this.target - this.k) * Math.min(Math.abs(this.target - this.k), fade); this.accE += rdt;
       if (this.accE > 0.08 || Math.abs(this.k - this.target) < 0.003) { this.accE = 0; g.applyEnv(); }
       if (this.pending && this.k <= 0.003) { const id = this.pending; this.switchTo(id); this.target = id === 'clear' ? 0 : 1; g.applyEnv(); }
     }

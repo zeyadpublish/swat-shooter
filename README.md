@@ -2,6 +2,11 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v2.2.1 phone fixes + iPhone textures
+- **Phone apps**: every app and button works with a finger (scrolling no longer blocked, Maps no longer freezes the world, Maps card no longer covers zoom / centre, camera filter chips and close button work, Time of day really turns the world to night and weather applies within about 2 s with the phone open, FPS readout is real, photo SAVE opens the iOS share sheet so photos can go to Photos). Test: `tools/phone221t.mjs` (touch, iPhone UA, every app).
+- **Car textures on phones**: the lite car set had lost its textures (white wheels and panels, no POLICE livery, black speckle). Cars are rebuilt textured (mid set for phones, lo set for far LOD).
+- **iPhone quality**: iPhones no longer default to LOW (flat city, 937x432). They start on a HIGH profile at up to 1.6x pixel ratio with dynamic resolution; saved LOW profiles from older versions are raised once. Sharper skyline texture and 4x anisotropy on phone tiers.
+
 ## v2.2 night, weather, helicopters, real military base
 - **Night city** (map select, phone time-of-day = Night, missions BLACKOUT and DEAD OF NIGHT): moonlit sky with stars and moon, working streetlights (light cards + a few real lights), lit windows, weapon **flashlight (I / LIGHT button)** and **night vision goggles (O / NVG button)** with a green post effect, noise and vignette.
 - **Weather** (phone Weather app and Settings: Auto, Clear, Overcast, Rain, Fog, Sandstorm): rain streaks, puddle ripples, wet roads, lightning and thunder, desert fog, sandstorm particles with wind sound; shorter sight for enemies in bad weather. Particle budgets scale per quality tier; some missions set the forecast.

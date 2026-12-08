@@ -197,7 +197,7 @@ export class Phone {
   // ---- per-frame ----
   update(dt) {
     if (!this.isOpen) return;
-    if (this.appObj && this.appObj.tick) this.appObj.tick(dt);
+    if (this.appObj && this.appObj.tick) { try { this.appObj.tick(dt); } catch (e) { if (!this.tickErr) { this.tickErr = 1; console.warn('phone app tick', e); } } } // v2.2.1: an app error must never stop the game loop (the world froze behind the phone)
     this.clockT = (this.clockT || 0) - dt; if (this.clockT <= 0) { this.clockT = 0.5; const T = this.g.tod ? this.g.tod.clockText() : '12:00'; this.q('.t').textContent = T; if (!this.app) this.q('.hm').textContent = T; }
   }
   // ---- photo mode hooks (camera app) ----

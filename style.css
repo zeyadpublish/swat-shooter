@@ -1528,3 +1528,14 @@ body.mobile.driving #healthbox { display: none !important; } /* the car HUD owns
 .sm.unb .gl, .sm.unb .sw { opacity: .6; }
 #smFoot { display: flex; gap: 14px; margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: #8f969b; }
 #smFoot b { color: #fff; font-weight: 700; margin-left: 3px; }
+
+/* v2.2.1: the in-game phone and photo mode scroll with a finger (body.mobile * sets touch-action: none for the game controls,
+   which made every phone screen unscrollable on real phones: weather chips, reset, store, missions, contacts, settings were out of reach) */
+body.mobile #phone .ph-bd, body.mobile #phone .ph-bd * { touch-action: pan-y; }
+body.mobile #phone .ph-bd.flush, body.mobile #phone .ph-bd.flush * { touch-action: none; }
+body.mobile #phone .ph-grid, body.mobile #phone .ph-grid * { touch-action: pan-y; }
+body.mobile #photoui .pm-filters, body.mobile #photoui .pm-filters * { touch-action: pan-x; }
+body.mobile #photoui .pm-gg, body.mobile #photoui .pm-gg * { touch-action: pan-y; }
+/* v2.2.1 GPS app in a landscape phone: the info card covered the zoom-out / centre buttons */
+#phone.land .mp-tools { top: .6em; }
+#phone.land .mp-card { right: 4.1em; }

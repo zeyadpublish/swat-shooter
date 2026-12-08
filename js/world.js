@@ -120,8 +120,10 @@ export class World {
     // from assets/props/lo (lite tiers only have the lite set, which is used everywhere)
     const CAR_FILES = ['police_car', 'police_suv', 'pickup', 'van', 'suv_civ', 'ambulance', 'car_exec', 'car_sport', 'car_hatch', 'car_retro', 'car_muscle', 'mil_mrap', 'mil_truck'];
     const hq = HQ_ASSETS && TIER !== 'low' && TIER !== 'med'; // light tiers (and phones on assets-mobile) take the lite set everywhere
-    const sub = HQ_ASSETS && !hq ? 'lo/' : '', hiRes = await Promise.all(CAR_FILES.map(f => gltfLoader.loadAsync(asset('assets/props/' + sub + f + '.glb'))));
-    const loRes = hq ? await Promise.all(CAR_FILES.map(f => gltfLoader.loadAsync(asset('assets/props/lo/' + f + '.glb')))) : null;
+    const NEU = typeof window.Neutralino !== 'undefined'; // the exe ships one car set (the lite one, as assets/props/<f>.glb) to stay under 24 MB
+    const sub = HQ_ASSETS && !hq && !NEU ? 'lo/' : '', hiRes = await Promise.all(CAR_FILES.map(f => gltfLoader.loadAsync(asset('assets/props/' + sub + f + '.glb'))));
+    // v2.2.1: the phone set (assets-mobile/props, rebuilt textured mid-detail cars) also takes the far LOD; the exe ships one car set (no lo/)
+    const loRes = !NEU && (hq || (!HQ_ASSETS && !sub)) ? await Promise.all(CAR_FILES.map(f => gltfLoader.loadAsync(asset('assets/props/lo/' + f + '.glb')))) : null;
     const S = {}; CAR_FILES.forEach((f, i) => { S[f] = hiRes[i].scene; });
     const L = {}; CAR_FILES.forEach((f, i) => { if (loRes) L[f] = loRes[i].scene; });
     const mkKit = (name, f, o = {}) => { this.kits[name] = normCar(S[f].clone(true), o); if (loRes) this.kits[name + '@lo'] = normCar(L[f].clone(true), o); };
@@ -249,11 +251,23 @@ export class World {
   // v1.8 LOD: skyline blocks outside the arena (no collider) are a single textured box on phones / LOW (12 triangles instead of ~40k)
   farMat(kit, seed) {
     this.farMats = this.farMats || {}; const key = kit + (seed % 3); if (this.farMats[key]) return this.farMats[key];
-    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
+    // v2.2.1: 256 px tile (was 64 px: the blurry, pixelated windows on phones / LOW) with brick / plaster grain, frames, sills, lintels, glass
+    const S = 256, c = document.createElement('canvas'); c.width = S; c.height = S; const x = c.getContext('2d'); let rs = seed * 7919 + 13; const R = () => ((rs = (rs * 16807) % 2147483647) / 2147483647);
     const wall = kit === 'apt' ? ['#b9a48c', '#a68f78', '#c4b29c'][seed % 3] : ['#8a5a44', '#7a4e3c', '#94644c'][seed % 3];
-    x.fillStyle = wall; x.fillRect(0, 0, 64, 64); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, 60, 64, 4);
-    for (const [wx, ww] of [[6, 20], [38, 20]]) { x.fillStyle = '#1d2228'; x.fillRect(wx, 14, ww, 30); x.fillStyle = 'rgba(150,170,190,.35)'; x.fillRect(wx + 2, 16, ww - 4, 12); x.fillStyle = 'rgba(255,255,255,.3)'; x.fillRect(wx - 2, 44, ww + 4, 3); }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    x.fillStyle = wall; x.fillRect(0, 0, S, S);
+    if (kit !== 'apt') { x.strokeStyle = 'rgba(40,22,14,.28)'; x.lineWidth = 1; for (let y = 0, r = 0; y < S; y += 8, r++) { x.beginPath(); x.moveTo(0, y + .5); x.lineTo(S, y + .5); x.stroke(); for (let bx = (r % 2) * 11; bx < S; bx += 22) { x.beginPath(); x.moveTo(bx + .5, y); x.lineTo(bx + .5, y + 8); x.stroke(); } }
+      for (let k = 0; k < 260; k++) { x.fillStyle = `rgba(${R() < .5 ? '255,220,190' : '30,15,10'},${.05 + R() * .07})`; x.fillRect((R() * 12 | 0) * 22 - (R() < .5 ? 11 : 0), (R() * 32 | 0) * 8 + 1, 21, 7); } }
+    else for (let k = 0; k < 1400; k++) { x.fillStyle = `rgba(${R() < .5 ? '255,255,255' : '0,0,0'},${.03 + R() * .05})`; x.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 2); }
+    x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(0, S - 12, S, 12); x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(0, S - 14, S, 2); // floor band / cornice line
+    for (const wx of [26, 154]) { const ww = 76, wy = 52, wh = 124;
+      x.fillStyle = kit === 'apt' ? 'rgba(255,255,255,.22)' : 'rgba(210,190,170,.35)'; x.fillRect(wx - 7, wy - 12, ww + 14, 10); // lintel
+      x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(wx - 4, wy - 2, ww + 8, wh + 4); // reveal shadow
+      const gl = x.createLinearGradient(wx, wy, wx + ww * .6, wy + wh); gl.addColorStop(0, '#5d7286'); gl.addColorStop(.45, '#26323e'); gl.addColorStop(1, '#141a20'); x.fillStyle = gl; x.fillRect(wx, wy, ww, wh);
+      x.fillStyle = 'rgba(200,220,240,.16)'; x.beginPath(); x.moveTo(wx, wy + wh * .55); x.lineTo(wx + ww * .55, wy); x.lineTo(wx + ww * .8, wy); x.lineTo(wx, wy + wh * .85); x.fill(); // sky reflection
+      if (R() < .35) { x.fillStyle = 'rgba(236,228,206,.55)'; x.fillRect(wx + 3, wy + 3, ww - 6, wh * (.25 + R() * .4)); } // blind
+      x.fillStyle = '#e9e4da'; x.fillRect(wx - 2, wy - 2, ww + 4, 4); x.fillRect(wx - 2, wy + wh - 2, ww + 4, 4); x.fillRect(wx - 2, wy, 4, wh); x.fillRect(wx + ww - 2, wy, 4, wh); x.fillRect(wx + ww / 2 - 2, wy, 4, wh); x.fillRect(wx, wy + wh * .42, ww, 3); // frame + mullions
+      x.fillStyle = 'rgba(255,255,255,.4)'; x.fillRect(wx - 9, wy + wh + 2, ww + 18, 6); x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(wx - 9, wy + wh + 8, ww + 18, 4); } // sill
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
     return (this.farMats[key] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
   }
   building(x0, z0, x1, z1, floors, kit, seed = 1, collide = true) { // v2.0: procedural PBR architecture (arch.js)

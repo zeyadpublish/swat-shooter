@@ -53,18 +53,26 @@ body.photomode #nightHud,body.photomode .nightbtn{display:none!important}`;
   setLight(v, quiet) {
     const g = this.g; this.light = !!v; if (this.light && this.nvg) this.toggleNvg(false);
     if (!this.torch) { const s = this.torch = new THREE.SpotLight(0xfff1dc, 0, 55, 0.34, 0.55, 1.5); s.castShadow = false; this.torchT = new THREE.Object3D(); g.scene.add(this.torchT); s.target = this.torchT; }
-    if (this.light && !this.torch.parent) g.scene.add(this.torch);
-    this.torch.intensity = this.light ? 180 : 0; if (!this.light && this.torch.parent) g.scene.remove(this.torch); // removing = no cost while off
+    if (!this.torch.parent) g.scene.add(this.torch);
+    this.torch.intensity = this.light ? 180 : 0; // v2.2.1: stays in the scene at 0 (adding / removing a light recompiles every material: a multi-second freeze on iPhone)
     this.hud(); if (!quiet) { g.sfx.ui && g.sfx.ui('press'); }
   }
   toggleLight() { if (this.g.player && this.g.player.dead) return; this.setLight(!this.light); }
   reset() { if (this.nvg) this.toggleNvg(false); if (this.light) this.setLight(false, true); }
   // ---------------------------------------------------------------- build / destroy
-  onMap() { this.destroy(); this.skyKey = ''; this.lampPts = (this.g.world.lampSites || []).map(([x, z]) => [x, z]); }
+  onMap() { this.destroy(); this.skyKey = ''; this.lampPts = (this.g.world.lampSites || []).map(([x, z]) => [x, z]); this.ensureLights(); }
+  // v2.2.1: the streetlight pool + torch live in the scene all the time at intensity 0, so switching to night from the phone does not
+  // change the light count (which recompiled ~40 shaders: the world froze for seconds on iPhone and still looked like day)
+  ensureLights() {
+    const g = this.g, n = LIGHTS[this.tier()] || 2; if (!g.scene) return;
+    if (!this.pool0 || this.pool0.length !== n) { if (this.pool0) for (const l of this.pool0) g.scene.remove(l); this.pool0 = []; for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffc27a, 0, 20, 1.8); l.castShadow = false; l.position.set(0, -50, 0); g.scene.add(l); this.pool0.push(l); } }
+    else for (const l of this.pool0) if (!l.parent) g.scene.add(l);
+    if (!this.torch) this.setLight(this.light, true); else if (!this.torch.parent) g.scene.add(this.torch);
+  }
   destroy() {
     const g = this.g; for (const o of this.parts) { g.scene.remove(o); if (o.dispose) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }
     this.parts = []; this.lamps = null; this.win = null; this.pool = null; this.glow = null;
-    if (this.pl) { for (const l of this.pl) g.scene.remove(l); this.pl = null; }
+    if (this.pl) { for (const l of this.pl) l.intensity = 0; this.pl = null; }
     if (this.hdr && g.scene.background === this.skyTex) g.scene.background = this.hdr;
     this.on = false; document.body.classList.remove('night');
   }
@@ -108,7 +116,7 @@ body.photomode #nightHud,body.photomode .nightbtn{display:none!important}`;
       pool.frustumCulled = false; pool.renderOrder = 4; g.scene.add(pool); this.parts.push(pool); this.pool = pool;
       const gm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, color: new THREE.Color(1.5, 1.05, 0.6) });
       const glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), gm, L.length); glow.frustumCulled = false; glow.renderOrder = 5; g.scene.add(glow); this.parts.push(glow); this.glow = glow;
-      const n = LIGHTS[tier] || 2; this.pl = []; for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffc27a, 26, 20, 1.8); l.castShadow = false; g.scene.add(l); this.pl.push(l); }
+      this.ensureLights(); this.pl = this.pool0.slice(); for (const l of this.pl) l.intensity = 26;
       this.lampHead = L.map(([x, z]) => new THREE.Vector3(x - Math.sign(x) * (Math.abs(x) > 8 ? 0.5 : 0), 3.75, z - Math.sign(z) * (Math.abs(z) > 8 ? 0.5 : 0))); this.billboard();
     }
     this.on = true; document.body.classList.add('night'); this.assignLights(true);

@@ -20,6 +20,18 @@ export const FILTERS = [
   { id: 'fade', name: 'FADE', m: chain(sat(0.55), con(0.82, 0.07)), vig: 0.08, grain: 0.02 },
   { id: 'nvg', name: 'NIGHT OPS', m: chain(sat(0), gain(0.28, 1.2, 0.34), con(1.25, 0.02)), vig: 0.55, grain: 0.1 },
 ];
+// v2.2.1 live preview as a post pass (the SVG url() canvas filter does nothing in iPhone Safari). Same 4x5 matrix + vignette as the saved pixels.
+export const PhotoShader = {
+  uniforms: { tDiffuse: { value: null }, r0: { value: new THREE.Vector4(1, 0, 0, 0) }, r1: { value: new THREE.Vector4(0, 1, 0, 0) }, r2: { value: new THREE.Vector4(0, 0, 1, 0) }, vig: { value: 0 }, grain: { value: 0 }, aspect: { value: 1.7 }, seed: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec4 r0, r1, r2; uniform float vig, grain, aspect, seed; varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; vec3 o = clamp(vec3(dot(r0.xyz, c) + r0.w, dot(r1.xyz, c) + r1.w, dot(r2.xyz, c) + r2.w), 0., 1.);
+  o += (h(floor(vUv * vec2(aspect * 720., 720.)) + seed) - .5) * grain;
+  vec2 d = (vUv - .5) * vec2(aspect, 1.); float r = length(d) / length(vec2(aspect, 1.) * .5); o *= 1. - vig * 1.6 * smoothstep(.55, 1.05, r);
+  gl_FragColor = vec4(o, t.a); }`,
+};
+export function setPhotoPass(pass, f) { if (!pass) return; const m = f.m, u = pass.uniforms; pass.enabled = f.id !== 'none'; u.r0.value.set(m[0], m[1], m[2], m[4]); u.r1.value.set(m[5], m[6], m[7], m[9]); u.r2.value.set(m[10], m[11], m[12], m[14]); u.vig.value = f.vig || 0; u.grain.value = f.grain || 0; u.aspect.value = innerWidth / Math.max(1, innerHeight); }
 const svgFilters = () => {
   if (document.getElementById('photoFilters')) return;
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.id = 'photoFilters'; s.setAttribute('width', '0'); s.setAttribute('height', '0'); s.style.position = 'absolute';
@@ -88,7 +100,7 @@ export class PhotoMode {
       if (e.code === 'Enter' || (e.code === 'Space' && e.target === document.body)) { e.preventDefault(); this.shoot(); return; } this.keys[e.code] = e.type === 'keydown'; if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault(); };
     addEventListener('keydown', this.onKey, true); addEventListener('keyup', this.onKey, true);
   }
-  setFilter(i) { this.fi = i; const f = FILTERS[i]; this.g.canvas.style.filter = f.id === 'none' ? '' : `url(#pf-${f.id})`; this.q('.pm-filters').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i)); }
+  setFilter(i) { this.fi = i; const f = FILTERS[i]; this.g.canvas.style.filter = ''; setPhotoPass(this.g.photoPass, f); this.q('.pm-filters').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i)); }
   start() {
     const g = this.g; this.build(); if (this.active) return; this.active = true; const cam = g.camera;
     this.pos.copy(cam.position); const e = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ'); this.yaw = e.y; this.pitch = e.x; this.fov = cam.fov > 80 ? 60 : Math.max(30, cam.fov); this.roll = 0; this.keys = {};
@@ -97,7 +109,7 @@ export class PhotoMode {
     this.q('.pm-pad').style.display = g.mobile ? '' : 'none'; this.refreshThumb(); this.playerWas = g.player.c.root.visible;
   }
   stop() {
-    if (!this.active) return; this.active = false; this.root.classList.add('hidden'); this.g.canvas.style.filter = ''; document.body.classList.remove('photomode'); this.keys = {}; this.pts.clear();
+    if (!this.active) return; this.active = false; this.root.classList.add('hidden'); this.g.canvas.style.filter = ''; if (this.g.photoPass) this.g.photoPass.enabled = false; document.body.classList.remove('photomode'); this.keys = {}; this.pts.clear();
     this.g.player.c.root.visible = true; this.g.camera.rotation.z = 0; this.g.camera.fov = this.g.settings.fov; this.g.camera.updateProjectionMatrix(); if (this.onStop) this.onStop();
   }
   applyCamera(dt) {
@@ -114,7 +126,7 @@ export class PhotoMode {
   }
   async shoot() {
     const g = this.g, q = this.q; const ui = this.root; ui.style.visibility = 'hidden'; const fl = q('.pm-flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); g.sfx.shutter && g.sfx.shutter();
-    g.canvas.style.filter = '';
+    g.canvas.style.filter = ''; if (g.photoPass) g.photoPass.enabled = false; // the saved pixels get the filter once, below
     g.applyCamera && g.applyCamera(); g.updateCamera(0); g.renderFrame(0.016);
     const src = g.canvas, w = src.width, h = src.height, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(src, 0, 0, w, h);
     ui.style.visibility = ''; this.setFilter(this.fi);
@@ -145,6 +157,9 @@ export class PhotoMode {
         const b64 = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.readAsDataURL(r.blob); });
         const ok = window.SwatNative.savePhoto(b64, name); this.toast(ok ? 'SAVED TO PICTURES / SWAT SIEGE' : 'COULD NOT SAVE PHOTO'); return;
       }
+      // v2.2.1: iPhone / Android browsers: the share sheet (Save Image puts it in Photos); a plain download lands in Files on iOS
+      const file = typeof File === 'function' ? new File([r.blob], name, { type: 'image/jpeg' }) : null;
+      if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'SWAT: Urban Siege' }); this.toast('PHOTO SHARED'); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
       const a = document.createElement('a'); a.href = URL.createObjectURL(r.blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000); this.toast('PHOTO DOWNLOADED');
     } catch (e) { this.toast('SAVE FAILED'); }
   }
@@ -157,8 +172,8 @@ export const PHOTO_CSS = `
 .pm-grid { position: absolute; inset: 0; opacity: 0; transition: opacity .2s; background: linear-gradient(90deg, transparent 33.2%, rgba(255,255,255,.35) 33.3%, transparent 33.5%, transparent 66.5%, rgba(255,255,255,.35) 66.6%, transparent 66.8%), linear-gradient(0deg, transparent 33.2%, rgba(255,255,255,.35) 33.3%, transparent 33.5%, transparent 66.5%, rgba(255,255,255,.35) 66.6%, transparent 66.8%); }
 .pm-grid.on { opacity: 1; }
 .pm-flash { position: absolute; inset: 0; background: #fff; opacity: 0; } .pm-flash.go { animation: pmflash .38s ease-out; } @keyframes pmflash { 0% { opacity: .85; } 100% { opacity: 0; } }
-.pm-x { position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(12,14,18,.62); backdrop-filter: blur(8px); font-size: 17px; }
-.pm-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 64px; right: 64px; display: flex; justify-content: center; }
+.pm-x { position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(12,14,18,.62); backdrop-filter: blur(8px); font-size: 17px; z-index: 3; pointer-events: auto; }
+.pm-top { position: absolute; top: max(12px, env(safe-area-inset-top)); left: calc(max(12px, env(safe-area-inset-left)) + 50px); right: calc(max(12px, env(safe-area-inset-right)) + 50px); display: flex; justify-content: center; }
 .pm-filters { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; padding: 4px; scrollbar-width: none; pointer-events: auto; background: rgba(12,14,18,.5); backdrop-filter: blur(8px); border-radius: 24px; }
 .pm-filters::-webkit-scrollbar { display: none; }
 .pm-filters button { flex: 0 0 auto; border: 0; background: transparent; padding: 7px 13px; border-radius: 20px; font-size: 13px; letter-spacing: .14em; font-weight: 700; opacity: .8; } .pm-filters button.on { background: #f1ede2; color: #14161a; opacity: 1; }
