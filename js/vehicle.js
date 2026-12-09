@@ -41,6 +41,15 @@ function mergeBody(body) {
     const geos = list.map(o => { const g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); else g.setAttribute(k, f32(g.attributes[k])); } g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); /* v1.9 fix: dequantise (meshopt) BEFORE applyMatrix, else quantised vertices were clamped and the cab / doors of merged cars vanished */ if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); return g.index ? g : g.setIndex([...Array(g.attributes.position.count).keys()]); });
     const m = mergeGeometries(geos, false); if (!m) continue; const mesh = new THREE.Mesh(m, mat); mesh.name = list[0].name + '+'; mesh.userData.ownGeo = true; /* v1.8.2: freed with the body (was leaking per map switch) */ if (ud.glass) mesh.userData.glass = true; if (ud.bar) mesh.userData.bar = true; for (const o of list) o.parent.remove(o); par.add(mesh); }
 }
+// v2.2.3: the tall seat backs / headrests hid the whole driver in the chase cam from behind. Squash everything above the shoulder blades on the seat meshes
+// (backrests behind the H-point: front and rear rows) to 40 %, so the head and shoulders show over a low-back seat. Vertex edit on a private f32 copy.
+function lowerHeadrests(body) {
+  const H = body.userData.hip; if (!H) return; const hs = H.y + 0.34, zc = H.z - 0.1, q = new THREE.Vector3(), inv = new THREE.Matrix4();
+  for (const o of body.children) { if (!o.isMesh || o.userData.door || o.userData.glass || !/^seat/i.test(o.material.name) || !o.geometry.attributes.position) continue;
+    const g = o.geometry.clone(), pos = f32(g.attributes.position), arr = pos.array; inv.copy(o.matrix).invert(); let n = 0;
+    for (let i = 0; i < pos.count; i++) { q.fromBufferAttribute(pos, i).applyMatrix4(o.matrix); if (q.y > hs && q.z < zc) { q.y = hs + (q.y - hs) * 0.4; q.applyMatrix4(inv); arr[i * 3] = q.x; arr[i * 3 + 1] = q.y; arr[i * 3 + 2] = q.z; n++; } }
+    if (!n) continue; g.setAttribute('position', pos); if (g.attributes.normal) g.setAttribute('normal', f32(g.attributes.normal)); o.geometry = g; o.userData.ownGeo = true; }
+}
 function normals(geo) { geo.computeVertexNormals(); const a = geo.attributes.normal.array; for (let i = 0; i < a.length; i += 3) if (!(Number.isFinite(a[i]) && Number.isFinite(a[i + 1]) && Number.isFinite(a[i + 2])) || (a[i] === 0 && a[i + 1] === 0 && a[i + 2] === 0)) { a[i] = 0; a[i + 1] = 1; a[i + 2] = 0; } geo.attributes.normal.needsUpdate = true; }
 
 export class Vehicle {
@@ -57,6 +66,7 @@ export class Vehicle {
     if (this.kit === kit && this.body) return; this.kit = kit; this.spec = SPECS[kit] || (/^pickup/.test(kit) ? SPECS.pickup_red : /^van/.test(kit) ? SPECS.van_white : /^suv_civ/.test(kit) ? SPECS.suv_tan : SPECS.police_car);
     if (this.body) { this.root.remove(this.body); this.body.traverse(o => { if (o.isMesh && o.userData.ownGeo) o.geometry.dispose(); }); for (const [m] of this.mats || []) m.dispose(); }
     const src = this.g.world.kits[kit]; const body = src.clone(true); this.body = body; mergeBody(body); // ~45 meshes -> ~12 draw calls
+    lowerHeadrests(body); // v2.2.3: low seat backs so the seated driver shows from straight behind
     this.buildDoors(body); // v2.2.2 hinged front doors (modelled door nodes, else cut out of the body shell)
     const mcache = new Map(); this.mats = []; this.glass = []; this.dentable = []; this.head = []; this.tail = [];
     body.traverse(o => {
@@ -67,7 +77,9 @@ export class Vehicle {
       if (o.userData.head) this.head.push(m); if (o.userData.tail) this.tail.push(m);
       const pc = o.geometry.attributes.position.count; if (pc > 300 && !o.userData.doorPart && !/Wheel/.test(o.parent && o.parent.name)) { o.geometry = o.geometry.clone(); o.geometry.setAttribute('position', f32(o.geometry.attributes.position)); if (o.geometry.attributes.normal) o.geometry.setAttribute('normal', f32(o.geometry.attributes.normal)); o.userData.ownGeo = true; this.dentable.push({ o, p0: o.geometry.attributes.position.array.slice(), n0: o.geometry.attributes.normal ? o.geometry.attributes.normal.clone() : null }); }
     });
-    this.glassM = this.glass.map(o => o.material); this.glassM0 = this.glassM.map(m => [m.opacity, m.transparent, m.color.clone()]);
+    this.glassM = this.glass.map(o => o.material);
+    for (const m of this.glassM) { m.transparent = true; m.opacity = m.opacity < 0.6 ? m.opacity * 0.62 : m.opacity * 0.85; } // v2.2.3: the seated driver was too dim behind the glass tint
+    this.glassM0 = this.glassM.map(m => [m.opacity, m.transparent, m.color.clone()]);
     [this.redM, this.blueM] = barMats(body);
     this.root.add(body);
     // v1.8 fix: measure in kit space (a kit swap on a later map happens while the root is already turned, which swapped hw / hl)
@@ -102,6 +114,7 @@ export class Vehicle {
   seatHipLocal(s = 'd') { const sg = this.side(s);
     const H = this.body && this.body.userData.hip, f = this.g.player && this.g.player.c && this.g.player.c.f, top = (f && f.sitTop && f.sitTop['sit drive']) || 0.9, B = this.doorBox;
     const l = H ? new THREE.Vector3(sg * Math.abs(H.x), H.y, H.z) : new THREE.Vector3(sg * (B ? B.hw : this.hw) * 0.42, this.cabHipY != null ? this.cabHipY : this.h * this.spec.seatY + 0.42, this.cabHipZ != null ? this.cabHipZ : this.hl * this.spec.cab);
+    if (H && this.kit === 'ambulance') { l.z += 0.1; l.y -= 0.1; } // v2.2.3: big flat ambulance wheel: sit 10 cm closer / lower so the hands reach it (was ~15 cm off)
     const low = (f && f.sitLow && f.sitLow['sit drive']) || 0.4; l.y = Math.max(l.y, 0.15 + low); // boots stay above the floor pan in low coupes
     if (B && B.seatRoof) l.y = Math.min(l.y, B.seatRoof - 0.06 - top); // never through the roof (tall SWAT helmet in low coupes)
     return l; }
@@ -186,6 +199,28 @@ export class Vehicle {
         // the cut-out's inner door card ('Skin') faces the cabin and is near black: the open door shows it from behind, so use a dark-grey door-trim tint
         if (/^skin/i.test(o.material.name)) { const tm = o.material.clone(); tm.color.set('#4a4d52'); tm.name = o.material.name + '_DoorTrim'; m.material = tm; }
         if (!this.doors[s]) { this.doors[s] = mkPiv(sg, sideX, zF); this.doors[s].cut = true; } this.doors[s].off.add(m); } }
+    for (const s of ['d', 'p']) { const d = this.doors[s]; if (d && d.cut) this.addDoorTrim(d, s === 'd' ? 1 : -1); }
+  }
+  // v2.2.3: the cut-out door's inner card is a bare slab seen from behind when the door is open: add a door-card trim (one vertex-coloured mesh per door,
+  // only drawn while the door is open): lower panel, armrest, pull handle and a window frame
+  addDoorTrim(d, sg) {
+    const db = this.doorBox, v = new THREE.Vector3(), xs = [];
+    for (const o of d.off.children) { if (!o.isMesh || o.userData.glass || !/^skin/i.test(o.material.name)) continue; const P = o.geometry.attributes.position, ix = o.geometry.index.array; o.updateMatrix();
+      for (let i = 0; i < ix.length; i += 5) { v.fromBufferAttribute(P, ix[i]).applyMatrix4(o.matrix); if (v.y > db.yBot + 0.25 && v.y < db.yTop - 0.5) xs.push(Math.abs(v.x)); } }
+    if (xs.length < 8) return; xs.sort((a, b) => a - b); const ix = xs[Math.floor(xs.length * 0.4)] - 0.012, H = db.yTop - db.yBot, ys = db.yBot + H * 0.55;
+    const z0 = db.zR + 0.06, z1 = db.zF - 0.06, zl = z1 - z0, pos = [], col = [], idx = [], c = new THREE.Color();
+    const box = (zc, yc, zs, ys2, dx, hex) => { const g = new THREE.BoxGeometry(0.05 * dx + 0.002, ys2, zs); g.translate(sg * (ix - 0.025 * dx), yc, zc); c.set(hex); const b = pos.length / 3, P = g.attributes.position;
+      for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); col.push(c.r, c.g, c.b); } for (const k of g.index.array) idx.push(b + k); g.dispose(); };
+    box((z0 + z1) / 2, db.yBot + (ys - db.yBot) * 0.42, zl, (ys - db.yBot) * 0.62, 0.5, '#555960');       // lower card panel
+    box((z0 + z1) / 2, ys - 0.16, zl * 0.95, 0.08, 1.6, '#2c2e32');                                           // armrest
+    box(z1 - 0.34, ys - 0.07, 0.2, 0.035, 2.2, '#c3c7cc');                                                     // pull handle
+    box(z1 - 0.34, ys - 0.07, 0.24, 0.06, 0.8, '#222428');                                                     // handle recess
+    const fw = 0.04, fy = (ys + db.yTop - 0.02) / 2, fh = db.yTop - 0.02 - ys;                                    // window frame
+    box((z0 + z1) / 2, ys + fw / 2, zl, fw, 1.2, '#17181a'); box((z0 + z1) / 2, db.yTop - 0.02 - fw / 2, zl, fw, 1.2, '#17181a');
+    box(z0 + fw / 2, fy, fw, fh, 1.2, '#17181a'); box(z1 - fw / 2, fy, fw, fh, 1.2, '#17181a');
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 })); m.name = 'DoorTrim'; m.userData.doorPart = true; m.userData.ownGeo = true; m.userData.trim = true;
+    d.off.add(m);
   }
   rectDist(p) {
     const d = new THREE.Vector3(p.x - this.pos.x, 0, p.z - this.pos.z), f = this.fwd(), r = this.right();

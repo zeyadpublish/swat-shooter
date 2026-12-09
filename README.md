@@ -2,6 +2,12 @@
 
 A third-person shooter that runs in the browser. It's built with Three.js (r170, included in this folder) around your SWAT soldier (`Swat.fbx`) and its 49 Mixamo animations.
 
+## v2.2.3 car fixes
+- **Driver from behind**: the tall seat backs / headrests are visually lowered, and the chase-cam pivot sits nearer head height on tall cars, so the seated driver shows through the rear glass in the default and far chase cams (cars with a rear window).
+- **Open door card**: the inner side of a cut-out door gets a door-card trim (lower panel, armrest strip, pull handle, window frame) instead of a flat slab; the outer side keeps the car paint and livery.
+- **Ambulance**: the driver sits 10 cm closer and lower so both hands are on the wheel.
+- **Glass**: side / rear glass a little less tinted so the driver is less dim behind it.
+
 ## v2.2.2 climbing into cars + driver in the seat
 - **Enter / exit animation** on every drivable car (all tiers, phones too): the operator walks to the door on the side you are standing, the door swings open (real door nodes are hinged; other cars get a cut-out door panel on a hinge), he steps into the opening and sits down, the door closes; about 1.4-1.8 s in, 1.2 s out, the camera blends from the on-foot view to the car view and back. E / the DRIVE button skips it; throttle (after 0.3 s) skips the climb-in and moving skips the climb-out.
 - **Driver visible**: he sits on the seat's H-point (measured from each car's seat and steering wheel), both hands on the wheel, head under the roof, and shows in the chase cam (it settles three-quarter on the driver's side after you get in, then swings behind once you drive). Passenger / window shooting uses a seated pose with the upper body turning to aim. Test: `tools/car222t.mjs`.

@@ -3,6 +3,9 @@
 Almost everything below is **CC0 (public domain), MIT or SIL OFL**. The one exception is the v2.0 vehicle pack, which is **CC BY 4.0 and requires the credit line given below**. Nothing from Sketchfab or any site that needs a login is used.
 
 
+## v2.2.3 additions
+No new assets: the door-card trim and the lowered seat backs are generated in code.
+
 ## v2.2.2 additions
 No new assets: the seated driving / riding poses are generated in code from the existing Mixamo idle clips (`js/character.js`), and the opening doors are cut from the existing vehicle meshes (`js/vehicle.js`).
 

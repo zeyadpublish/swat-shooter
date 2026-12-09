@@ -910,7 +910,7 @@ class Game {
     if (p.vehicle && !p.dead && p.seat !== 'p') { // third-person chase camera around the vehicle (mouse / right thumb orbits, swings back behind when driving)
       const v = p.vehicle, pitch = THREE.MathUtils.clamp(p.pitch, -0.7, 0.35), yaw = p.yaw;
       const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-      const close = !!this.driveCamClose && !this.driveCamFar, pivot = v.pos.clone(); pivot.y += close ? v.h * 0.8 : v.h + 0.15; // close: about window height, you see yourself at the wheel
+      const close = !!this.driveCamClose && !this.driveCamFar, pivot = v.pos.clone(); pivot.y += close ? v.h * 0.8 : (v.h <= 1.7 ? v.h + 0.15 : 1.75 + (v.h - 1.7) * 0.2) /* v2.2.3: tall cars: pivot nearer head height so the driver shows through the rear glass */; // close: about window height, you see yourself at the wheel
       const back = (this.driveCamFar ? 8.5 : close ? 2.1 + v.hl * 0.25 : 5.4) + Math.min(2, Math.abs(v.speed) * (close ? 0.03 : 0.08));
       const boxes = this.world.boxes.filter(b => b.owner !== v);
       const bh = raycastBoxes(boxes, pivot, dir.clone().negate(), back + 0.3);
